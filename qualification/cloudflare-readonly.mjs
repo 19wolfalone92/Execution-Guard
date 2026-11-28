@@ -51,3 +51,36 @@ try{
 }catch{out.checks.runtime={ok:false};}
 console.log("CF_DIAGNOSTICS "+JSON.stringify(out));
 if(!out.checks.token?.ok||!out.checks.production_settings?.ok||!out.checks.test_d1?.ok||!out.checks.test_kv?.ok)process.exitCode=1;
+
+const productionD1="e7699170-b634-48ce-a3b0-733aedb9b898";
+const audit={sha:process.env.GITHUB_SHA,status:"BLOCKED",source:productionD1};
+try{
+ const {auditDataDomain,queryD1}=await import("./d1-snapshot.mjs");
+ const call=async(path,credential=token,method="GET",parameters)=>{
+  const r=await fetch(root+prefix+path,{method,headers:{Authorization:"Bearer "+credential,
+   ...(parameters?{"Content-Type":"application/json"}:{})},...(parameters?{body:JSON.stringify(parameters)}:{}),
+   redirect:"error",signal:AbortSignal.timeout(20000)});
+  const b=await r.json();
+  return {ok:r.ok&&b.success===true,result:b.result,http:r.status,errors:(b.errors||[]).map(e=>e.code).filter(Number.isInteger)};
+ };
+ const deployment=async()=>(await call("/workers/scripts/execution-guard/deployments")).result?.deployments?.[0]?.id;
+ const bookmark=async()=>(await call("/d1/database/"+productionD1+"/time_travel/bookmark")).result?.bookmark;
+ audit.stage="identity";
+ const source=await call("/d1/database/"+productionD1);
+ if(!source.ok||(source.result?.uuid||source.result?.id)!==productionD1||source.result?.name!=="execution-guard-db")throw Error("identity");
+ const [before,first]=await Promise.all([bookmark(),deployment()]);
+ if(typeof before!=="string"||typeof first!=="string")throw Error("baseline");
+ audit.stage="catalog_and_domain";
+ audit.domain=await auditDataDomain(sql=>queryD1(call,productionD1,sql));
+ const [after,last]=await Promise.all([bookmark(),deployment()]);
+ if(typeof after!=="string"||last!==first)throw Error("observability");
+ audit.deployment_id=first;
+ audit.bookmark_changed=before!==after;
+ audit.status="PASS";
+ delete audit.stage;
+}catch(e){
+ audit.http=e.http??null;
+ audit.error_codes=e.codes??[];
+ process.exitCode=1;
+}
+console.log("EG_PRODUCTION_DOMAIN "+JSON.stringify(audit));
