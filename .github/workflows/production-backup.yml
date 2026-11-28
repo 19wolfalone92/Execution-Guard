@@ -3,17 +3,16 @@ on:
   workflow_dispatch:
   push:
     branches: [audit/oauth-e2e-20261125]
+    paths: ['qualification/production-backup.mjs', 'qualification/verify-backup.mjs', 'qualification/actions-evidence.mjs', '.github/workflows/production-backup.yml']
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: execution-guard-production-backup
   cancel-in-progress: false
 jobs:
   backup:
-    if: >-
-      github.repository == '19wolfalone92/Execution-Guard' &&
-      github.ref == 'refs/heads/audit/oauth-e2e-20261125' &&
-      vars.EG_PRODUCTION_BACKUP_QUALIFIED_SHA == github.sha
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/audit/oauth-e2e-20261125'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
@@ -24,11 +23,43 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci
-      - run: node --check qualification/production-backup.mjs
-      - run: node qualification/production-backup.mjs
+      - name: Create isolated backup
+        run: node qualification/production-backup.mjs
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           EG_PRODUCTION_BACKUP_QUALIFIED_SHA: ${{ vars.EG_PRODUCTION_BACKUP_QUALIFIED_SHA }}
+          EG_PREVIEW_BACKUP_RUN: "46184260434"
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
           CLOUDFLARE_D1_BACKUP_TOKEN: ${{ secrets.CLOUDFLARE_D1_BACKUP_TOKEN }}
+      - name: Upload backup evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: backup-evidence
+          path: backup-evidence.json
+          if-no-files-found: error
+  independent-verification:
+    needs: backup
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/audit/oauth-e2e-20261125'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Independently verify Cloudflare snapshots
+        run: node qualification/verify-backup.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Upload independent receipt
+        uses: actions/upload-artifact@v7
+        with:
+          name: backup-verification
+          path: backup-verification.json
+          if-no-files-found: error

@@ -3,12 +3,13 @@ on:
   push:
     branches: [audit/oauth-e2e-20261125]
 permissions:
+  actions: read
   contents: read
 jobs:
   preflight:
     if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/audit/oauth-e2e-20261125'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,6 +20,8 @@ jobs:
       - run: node --check qualification/release-preflight.mjs
       - run: node qualification/release-preflight.mjs
         env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EG_RELEASE_DATA_DOMAIN_APPROVED_SHA: ${{ vars.EG_RELEASE_DATA_DOMAIN_APPROVED_SHA }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
