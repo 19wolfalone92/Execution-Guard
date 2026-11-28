@@ -53,7 +53,7 @@ export async function namedJob(api,run,name,requiredSteps=[]){
  const jobs=(result.jobs||[]).filter(job=>job.name===name);
  assert.equal(jobs.length,1,"job identity");
  const [job]=jobs;
- assert.ok(numericId(job.id)&&job.run_id===run.id&&job.run_attempt===run.run_attempt
+ assert.ok(numericId(job.id)&&job.run_id===run.id&&job.run_attempt===run.run_attempt&&job.head_sha===run.head_sha
   &&job.status==="completed"&&job.conclusion==="success","job conclusion");
  const checks=requiredSteps.map(name=>job.steps?.filter(step=>step.name===name));
  assert.ok(checks.every(x=>x?.length===1&&x[0].status==="completed"&&x[0].conclusion==="success"),"required job steps");

@@ -75,11 +75,17 @@ async function verifyLive(){
   await unboundRestore(p.restore_id);
   const before=await deployment();
   assert.equal(canonical(before),canonical(p.production_before));
-  stage="cloudflare_fingerprints";
-  const [source,restored]=await Promise.all([sourceId,p.restore_id].map(id=>readExactSnapshot(sql=>query(id,sql))));
-  assert.equal(canonical(snapshotSummary(source)),canonical(p.source_snapshot));
-  assert.equal(canonical(snapshotSummary(restored)),canonical(p.source_snapshot));
+  stage="source_snapshot_read";
+  const source=await readExactSnapshot(sql=>query(sourceId,sql));
+  stage="source_snapshot_match";
+  assert.ok(canonical(snapshotSummary(source))===canonical(p.source_snapshot),"source snapshot changed");
+  stage="restore_snapshot_read";
+  const restored=await readExactSnapshot(sql=>query(p.restore_id,sql));
+  stage="restore_snapshot_match";
+  assert.ok(canonical(snapshotSummary(restored))===canonical(p.source_snapshot),"restore snapshot differs");
+  stage="restore_integrity";
   await checkRemoteIntegrity(p.restore_id);
+  stage="deployment_check";
   const after=await deployment();
   assert.equal(canonical(after),canonical(before));
   const receipt={status:"PASS",sha,run_id:run.id,attempt:run.run_attempt,verifier_job:"independent-verification",
@@ -90,7 +96,7 @@ async function verifyLive(){
   console.log("EG_BACKUP_VERIFIER "+JSON.stringify(receipt));
  }catch(e){
   console.log("EG_BACKUP_VERIFIER "+JSON.stringify({sha,run_id:runId,status:"BLOCKED",stage,
-   reason:e.code==="ERR_ASSERTION"&&typeof e.message==="string"&&e.message.length<100?e.message:undefined}));
+   http:e.http??null,query_stage:e.stage??null,error_codes:e.codes??[],reason:e.code==="ERR_ASSERTION"&&/^[A-Za-z0-9 _-]{1,100}$/.test(e.message)?e.message:undefined}));
   process.exitCode=1;
  }
 }
