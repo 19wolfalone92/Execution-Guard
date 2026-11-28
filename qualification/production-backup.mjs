@@ -185,6 +185,7 @@ async function produce(){
   await writeFile("backup-evidence.json",JSON.stringify(out),{mode:0o600});
  }catch(e){
   out.stage=stage;out.http=e.http??null;out.error_codes=e.codes??[];out.query_stage=e.stage??null;
+  if(stage==="preview_provenance"){out.provenance_error=/^[A-Za-z0-9 _-]{1,100}$/.test(e.message)?e.message:e.name;out.operation=e.operation;}
   process.exitCode=1;
  }
  console.log("EG_BACKUP_PREFLIGHT "+JSON.stringify(out));

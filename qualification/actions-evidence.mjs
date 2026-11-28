@@ -25,7 +25,7 @@ export function actions(token){
  });
  const get=async path=>{
   const r=await request(path,{redirect:"error"});
-  assert.ok(r.ok,"GitHub evidence metadata unavailable");
+  if(!r.ok)throw Object.assign(Error("GitHub evidence metadata unavailable"),{http:r.status,operation:path.split("?")[0].split("/").slice(1,3).join("/")});
   return r.json();
  };
  return {get,request};
@@ -81,12 +81,12 @@ export async function artifactJSON(api,run,job,name,file){
  const [artifact]=artifacts;
  checkArtifact(artifact,run,job,name);
  const response=await api.request("/actions/artifacts/"+artifact.id+"/zip",{redirect:"manual"});
- assert.equal(response.status,302,"artifact redirect");
+ if(response.status!==302)throw Object.assign(Error("artifact redirect"),{http:response.status});
  const target=new URL(response.headers.get("location"));
  assert.ok(target.protocol==="https:"&&!target.username&&!target.password,"artifact redirect target");
  // The signed download does not receive the GitHub token.
- const download=await fetch(target,{redirect:"error",signal:AbortSignal.timeout(30000)});
- assert.ok(download.ok&&download.body,"artifact download");
+ const download=await fetch(target,{redirect:"follow",signal:AbortSignal.timeout(30000)});
+ if(!download.ok||!download.body)throw Object.assign(Error("artifact download"),{http:download.status});
  const chunks=[];let size=0;
  for await(const chunk of download.body){
   size+=chunk.length;assert.ok(size<=1024*1024,"artifact too large");chunks.push(chunk);
