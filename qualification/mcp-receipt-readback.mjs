@@ -33,7 +33,17 @@ const live=await fetch("https://audit-oauth-e2e-20261125-execution-guard.19wolf-
 assert.ok(live.ok);
 const v=await live.json();
 const rows=await query("SELECT value,revision,updated_at FROM eg_checkpoints WHERE owner=? AND project=?",[owner,key]);
-if(rows.length!==1){console.log("EG_OWNER_RECEIPT "+JSON.stringify({receipt:key,status:"NOT_FOUND",live_sha:v.sha,d1:preview}));process.exit(1);}
+if(rows.length!==1){out.workflows=await query("SELECT id,state,error_code FROM eg_workflows WHERE owner=? AND project=? ORDER BY created_at",[owner,project]);
+out.steps=await query("SELECT step_key,state,attempts,error_code FROM eg_workflow_steps WHERE owner=? AND project=? ORDER BY step_key",[owner,project]);
+out.approved_sha_in_github_variables=process.env.EG_RELEASE_DATA_DOMAIN_APPROVED_SHA===sha;
+out.github_read_token_configured=Boolean(process.env.EG_PREVIEW_GITHUB_READ_TOKEN_SET==="true");
+const tick=process.env.EG_PREVIEW_TICK_SECRET;
+if(tick){
+ const r=await fetch("https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev/qualification/tick?diagnostic=github",{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+tick},signal:AbortSignal.timeout(15000)});
+ const j=await r.json().catch(()=>null);
+ out.github_diagnostic={http:r.status,fixture_credential:j?.credential_configured===true,verified:j?.verified===true,error:label(j?.error),upstream_http:Number.isSafeInteger(j?.trace?.http)?j.trace.http:null,rate_limit_exhausted:j?.trace?.rate_limit_exhausted===true};
+}
+console.log("EG_OWNER_RECEIPT "+JSON.stringify({receipt:key,status:"NOT_FOUND",live_sha:v.sha,d1:preview}));process.exit(1);}
 const raw=rows[0].value,p=JSON.parse(raw);
 assert.ok(p.project===project&&p.proof_project===key&&p.environment==="preview");
 const out={receipt:key,sha:p.sha,version_id:uuid(p.version_id),checked_at:p.checked_at,revision:rows[0].revision,persisted_at:rows[0].updated_at,
@@ -46,7 +56,7 @@ const out={receipt:key,sha:p.sha,version_id:uuid(p.version_id),checked_at:p.chec
  tools:Object.fromEntries(tools.map(t=>[t,Object.fromEntries(bools.map(b=>[b,typeof p.tools?.[t]?.[b]==="boolean"?p.tools[t][b]:null]))]))};
 const prefix="eg-q-mcp-"+"0e7263d8-7e7b-4fa1-bc93-a701bce8386b"+"-";
 const events=await query("SELECT project,value FROM eg_checkpoints WHERE owner=? AND project GLOB ? ORDER BY project LIMIT 100",[owner,prefix+"*"]);
-out.call_evidence={records:0,by_outcome:{}};
+out.call_evidence={records:0,by_outcome:{},failed_by_reason:{}};
 for(const event of events){
  const x=JSON.parse(event.value);
  if(x.project!==project||!tools.includes(x.tool)||!Array.isArray(x.tests))continue;
@@ -54,7 +64,21 @@ for(const event of events){
   if(test.sha!==sha||test.environment!=="preview")continue;
   const k=(test.verified===true?"verified:":"failed:")+label(test.category);
   out.call_evidence.records++;
+  if(test.verified!==true){
+   const reason=label(test.actual)||label(test.reason)||"unspecified";
+   out.call_evidence.failed_by_reason[x.tool+":"+reason]=(out.call_evidence.failed_by_reason[x.tool+":"+reason]||0)+1;
+  }
   out.call_evidence.by_outcome[k]=(out.call_evidence.by_outcome[k]||0)+1;
  }
+}
+out.workflows=await query("SELECT id,state,error_code FROM eg_workflows WHERE owner=? AND project=? ORDER BY created_at",[owner,project]);
+out.steps=await query("SELECT step_key,state,attempts,error_code FROM eg_workflow_steps WHERE owner=? AND project=? ORDER BY step_key",[owner,project]);
+out.approved_sha_in_github_variables=process.env.EG_RELEASE_DATA_DOMAIN_APPROVED_SHA===sha;
+out.github_read_token_configured=Boolean(process.env.EG_PREVIEW_GITHUB_READ_TOKEN_SET==="true");
+const tick=process.env.EG_PREVIEW_TICK_SECRET;
+if(tick){
+ const r=await fetch("https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev/qualification/tick?diagnostic=github",{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+tick},signal:AbortSignal.timeout(15000)});
+ const j=await r.json().catch(()=>null);
+ out.github_diagnostic={http:r.status,fixture_credential:j?.credential_configured===true,verified:j?.verified===true,error:label(j?.error),upstream_http:Number.isSafeInteger(j?.trace?.http)?j.trace.http:null,rate_limit_exhausted:j?.trace?.rate_limit_exhausted===true};
 }
 console.log("EG_OWNER_RECEIPT "+JSON.stringify(out));
