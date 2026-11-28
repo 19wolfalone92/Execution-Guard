@@ -23,5 +23,11 @@ jobs:
       - run: npm ci
       - run: node qualification/preview-backup.mjs
         env:
+          EG_PREVIEW_FIXTURE_RUN: "46184009584"
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-d1-evidence
+          path: preview-d1-evidence.json
+          if-no-files-found: error

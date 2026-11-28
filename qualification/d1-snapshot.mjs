@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {canonical,digest} from "./backup-evidence.mjs";
+import {canonical,digest,fingerprint,typedProjection} from "./backup-evidence.mjs";
 
 export const schemaSQL = `SELECT type,name,tbl_name,sql FROM main.sqlite_schema
  WHERE type IN ('table','index','trigger','view') AND name != '_cf_KV'
@@ -83,4 +83,66 @@ export async function auditDataDomain(query){
   })};
  });
  return {schema_sha256:catalog.schemaHash,consistency:"one_sqlite_statement_with_catalog_witness",tables,totals:Object.fromEntries(Object.entries(totals).map(([type,value])=>[type,String(value)])),supported:totals.real===0n};
+}
+
+function schemaWitness(){
+ return `(SELECT json_group_array(json_array(type,name,tbl_name,sql)) FROM (${schemaSQL})) AS schema_json`;
+}
+function observedSchema(row){
+ return digest(canonical(JSON.parse(row.schema_json).map(([type,name,tbl_name,sql])=>({type,name,tbl_name,sql}))));
+}
+
+export async function readExactSnapshot(query){
+ await verifyD1TextBytes(query);
+ const catalog=await readCatalog(query);
+ assert.ok(!catalog.schema.some(row=>row.type==="table"&&/^CREATE\s+VIRTUAL\s+TABLE/i.test(row.sql||"")),"virtual table");
+ const expressions=catalog.tables.map(({name,columns,metadata},i)=>{
+  assert.ok(metadata.every(column=>[0,2,3].includes(column.hidden)),"unsupported hidden column");
+  const aliases=columns.flatMap((_,j)=>["t"+j,"v"+j]);
+  // The scheduler uses rowid order as definition order for workflow steps.
+  const order=name==="eg_workflow_steps"?" ORDER BY rowid":"";
+  const projected=`SELECT ${typedProjection(columns)} FROM main.${identifier(name)}${order}`;
+  return `(SELECT json_array(CAST(COUNT(*) AS TEXT),json_group_array(json_array(${aliases.join(",")}))) FROM (${projected})) AS t${i}`;
+ });
+ const [row,...extra]=await query("SELECT "+[schemaWitness(),...expressions].join(","));
+ assert.ok(row&&!extra.length&&Object.keys(row).length===catalog.tables.length+1&&observedSchema(row)===catalog.schemaHash,"snapshot schema or coverage");
+ const records=catalog.tables.map(({name,columns},i)=>{
+  const [count,encoded]=JSON.parse(row["t"+i]);
+  assert.equal(exactCount(count),BigInt(encoded.length),"snapshot row coverage");
+  const rows=encoded.map(values=>{
+   assert.equal(values.length,columns.length*2);
+   return columns.map((_,j)=>[values[j*2],values[j*2+1]]);
+  });
+  const fp=fingerprint(columns,rows);
+  if(name==="eg_workflow_steps")fp.order_sha256=digest(canonical(rows));
+  return [name,{rows,fp}];
+ });
+ const tables=Object.fromEntries(records.map(([name,value])=>[name,value.fp]));
+ return {catalog,records:Object.fromEntries(records),tables,sha256:digest(canonical({schema:catalog.schemaHash,tables}))};
+}
+
+function sqlLiteral([type,value]){
+ if(type==="null")return "NULL";
+ if(type==="integer")return value;
+ if(type==="blob")return "X'"+value+"'";
+ assert.equal(type,"text");
+ return "CAST(X'"+value+"' AS TEXT)";
+}
+
+// Only used on a snapshot whose row and storage-class coverage passed.
+export function typedSqlDump(snapshot){
+ const {catalog,records}=snapshot;
+ const tables=catalog.schema.filter(r=>r.type==="table"&&r.name!=="sqlite_sequence");
+ const secondary=catalog.schema.filter(r=>r.type!=="table"&&r.sql!==null);
+ const sql=["PRAGMA defer_foreign_keys=ON",...tables.map(r=>r.sql)];
+ for(const {name,metadata} of catalog.tables){
+  const record=records[name];
+  const columns=metadata.map((column,i)=>({name:column.name,i,hidden:column.hidden})).filter(c=>c.hidden===0);
+  assert.ok(columns.length,"no writable columns");
+  if(name==="sqlite_sequence")sql.push("DELETE FROM sqlite_sequence");
+  for(const row of record.rows){
+   sql.push("INSERT INTO "+identifier(name)+"("+columns.map(c=>identifier(c.name)).join(",")+") VALUES("+columns.map(c=>sqlLiteral(row[c.i])).join(",")+")");
+  }
+ }
+ return Buffer.from([...sql,...secondary.map(r=>r.sql)].join(";\n")+";\n");
 }
