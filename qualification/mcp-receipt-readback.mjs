@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
+const sha="107b572c4daead9312ed86027d04205de421d880";
+const key="eg-qualification-browser-0e7263d8-7e7b-4fa1-bc93-a701bce8386b-p";
+const project=key.slice(0,-2),owner="336868992",preview="657131f8-b0f4-47f3-ab3d-91840843f2db";
+const tools=["task_submit","task_status","task_cancel","whoami","checkpoint_get","checkpoint_put","project_create","project_get","project_update","project_history","project_resume","workflow_create","workflow_start","workflow_status","workflow_pause","workflow_resume","workflow_cancel","workflow_retry","workflow_dependencies_get","task_evidence_get","github_repository_status","github_commit_status","github_workflow_status","execution_audit","execution_finalize","system_health"];
+const bools=["valid","schema","invalid","missing_required","unauthenticated","scope","failed","blocked_dependency"];
+const flags=["owner_verified","pkce","state_validated","refresh","refresh_rotation_observed","invalid_refresh_rejected","all_tools_valid","project_revision_conflict","project_history_verified","project_isolation"];
+assert.equal(process.env.GITHUB_REPOSITORY,"19wolfalone92/Execution-Guard");
+assert.equal(process.env.GITHUB_REF,"refs/heads/diagnostics/eg-060-owner-receipt");
+assert.equal(account,"04b45c9393f4e12159c6b8118ec54791");
+assert.ok(token);
+const path="https://api.cloudflare.com/client/v4/accounts/"+account+"/d1/database/"+preview;
+const upstream=async (url,body)=>{
+ const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(15000),
+  headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},
+  ...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+ const j=await res.json();
+ if(!res.ok||j.success!==true)throw Object.assign(Error("Cloudflare API"),{status:res.status});
+ return j.result;
+};
+const query=async(sql,params)=>{
+ const result=await upstream(path+"/query",{sql,params});
+ assert.ok(result?.length===1&&result[0].success===true&&Array.isArray(result[0].results));
+ return result[0].results;
+};
+const label=s=>typeof s==="string"&&/^[A-Za-z0-9_:-]{1,90}$/.test(s)?s:null;
+const uuid=s=>typeof s==="string"&&/^[0-9a-f-]{36}$/.test(s)?s:null;
+const exact=await upstream(path);
+assert.ok((exact.uuid||exact.id)===preview&&exact.name==="execution-guard-preview-db");
+const live=await fetch("https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev/qualification/version",{redirect:"error",signal:AbortSignal.timeout(15000)});
+assert.ok(live.ok);
+const v=await live.json();
+const rows=await query("SELECT value,revision,updated_at FROM eg_checkpoints WHERE owner=? AND project=?",[owner,key]);
+if(rows.length!==1){console.log("EG_OWNER_RECEIPT "+JSON.stringify({receipt:key,status:"NOT_FOUND",live_sha:v.sha,d1:preview}));process.exit(1);}
+const raw=rows[0].value,p=JSON.parse(raw);
+assert.ok(p.project===project&&p.proof_project===key&&p.environment==="preview");
+const out={receipt:key,sha:p.sha,version_id:uuid(p.version_id),checked_at:p.checked_at,revision:rows[0].revision,persisted_at:rows[0].updated_at,
+ digest:createHash("sha256").update(raw).digest("hex"),live:{sha:v.sha,version_id:uuid(v.version_id)},
+ d1:preview,exact_sha:p.sha===sha&&v.sha===sha&&v.version_id===p.version_id,d1_identity_verified:true,
+ state:label(p.state),failure_stage:label(p.failure_stage),flags:Object.fromEntries(flags.map(k=>[k,p[k]===true])),
+ read_only:{owner_verified:p.read_only?.owner_verified===true,authorization_code_rejected:p.read_only?.authorization_code_rejected===true,
+ replay_revoked_grant:p.read_only?.replay_revoked_grant===true,scope_denials:Object.fromEntries(tools.filter(t=>typeof p.read_only?.scope_denials?.[t]==="boolean").map(t=>[t,p.read_only.scope_denials[t]]))},
+ groups:Object.fromEntries(Object.entries(p.group_failures||{}).filter(([k])=>label(k)).map(([k,z])=>[k,label(z)])),
+ tools:Object.fromEntries(tools.map(t=>[t,Object.fromEntries(bools.map(b=>[b,typeof p.tools?.[t]?.[b]==="boolean"?p.tools[t][b]:null]))]))};
+const prefix="eg-q-mcp-"+"0e7263d8-7e7b-4fa1-bc93-a701bce8386b"+"-";
+const events=await query("SELECT project,value FROM eg_checkpoints WHERE owner=? AND project GLOB ? ORDER BY project LIMIT 100",[owner,prefix+"*"]);
+out.call_evidence={records:0,by_outcome:{}};
+for(const event of events){
+ const x=JSON.parse(event.value);
+ if(x.project!==project||!tools.includes(x.tool)||!Array.isArray(x.tests))continue;
+ for(const test of x.tests){
+  if(test.sha!==sha||test.environment!=="preview")continue;
+  const k=(test.verified===true?"verified:":"failed:")+label(test.category);
+  out.call_evidence.records++;
+  out.call_evidence.by_outcome[k]=(out.call_evidence.by_outcome[k]||0)+1;
+ }
+}
+console.log("EG_OWNER_RECEIPT "+JSON.stringify(out));

@@ -1,13 +1,13 @@
 name: Read persisted MCP diagnostics
 on:
   push:
-    branches: [audit/oauth-e2e-20261125]
-    paths: ['qualification/mcp-readback.mjs', '.github/workflows/mcp-readback.yml']
+    branches: [diagnostics/eg-060-owner-receipt]
+    paths: ['qualification/mcp-receipt-readback.mjs', '.github/workflows/mcp-readback.yml']
 permissions:
   contents: read
 jobs:
   readback:
-    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/audit/oauth-e2e-20261125'
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/diagnostics/eg-060-owner-receipt'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - run: node qualification/mcp-readback.mjs
+      - run: node qualification/mcp-receipt-readback.mjs
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
