@@ -74,7 +74,7 @@ export function checkArtifact(artifact,run,job,name){
 }
 
 export async function artifactJSON(api,run,job,name,file){
- assert.match(file,/^[a-z-]+\.json$/);
+ assert.ok(/^[a-z0-9-]+\.json$/.test(file),"invalid evidence filename");
  const result=await api.get("/actions/runs/"+run.id+"/artifacts?per_page=100&name="+encodeURIComponent(name));
  const artifacts=(result.artifacts||[]).filter(item=>item.name===name);
  assert.equal(artifacts.length,1,"artifact membership");
