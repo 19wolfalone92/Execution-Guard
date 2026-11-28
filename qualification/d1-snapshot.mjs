@@ -16,7 +16,7 @@ export async function queryD1(call,id,sql,token){
   const error=Error("D1 query rejected");
   error.http=response.http;
   error.codes=response.errors;
-  error.stage=sql.startsWith("PRAGMA")?"column_metadata":sql.startsWith("SELECT -1")?"aggregate":sql.includes("literal_bytes")?"text_bytes":"catalog_or_projection";
+  error.stage=sql.startsWith("PRAGMA")?"column_metadata":sql.includes("AS schema_json")?"aggregate":sql.includes("literal_bytes")?"text_bytes":"catalog_or_projection";
   error.detail=response.detail;
   throw error;
  }
@@ -56,32 +56,31 @@ function exactCount(value){
 export async function auditDataDomain(query){
  await verifyD1TextBytes(query);
  const catalog=await readCatalog(query);
- const columns=catalog.tables.flatMap(t=>t.columns.map(column=>({table:t.name,column})));
- const sqlColumns=columns.map(({table,column},i)=>{
-  const col=identifier(column),t="typeof("+col+")";
-  return `SELECT ${i} AS slot,CAST(COUNT(*) AS TEXT) AS rows,${types.map(type=>sum(t+"='"+type+"'")+' AS "'+type+'"').join(",")},${sum(t+"='text' AND instr(CAST("+col+" AS BLOB),X'00')>0")} AS nul_text,NULL AS schema_json FROM main.${identifier(table)}`;
+ const expressions=catalog.tables.map(({name,columns},i)=>{
+  const perColumn=columns.map(column=>{
+   const col=identifier(column),type="typeof("+col+")";
+   const counts=types.map(value=>sum(type+"='"+value+"'"));
+   counts.push(sum(type+"='text' AND instr(CAST("+col+" AS BLOB),X'00')>0"));
+   return "json_array("+counts.join(",")+")";
+  });
+  return `(SELECT json_array(CAST(COUNT(*) AS TEXT),json_array(${perColumn.join(",")})) FROM main.${identifier(name)}) AS t${i}`;
  });
- // Every count and the catalog witness are evaluated in one SQLite statement
- // on the same snapshot. A changing Time Travel bookmark is reported separately.
- const schemaWitness=`SELECT -1 AS slot,NULL AS rows,NULL AS text,NULL AS integer,NULL AS real,NULL AS blob,NULL AS "null",NULL AS nul_text,
- json_group_array(json_array(type,name,tbl_name,sql)) AS schema_json FROM (${schemaSQL})`;
- const rows=await query([schemaWitness,...sqlColumns].join(" UNION ALL "));
- const witness=rows.find(row=>row.slot===-1);
- assert.ok(rows.length===columns.length+1&&catalog.schemaHash===digest(canonical(JSON.parse(witness?.schema_json).map(([type,name,tbl_name,sql])=>({type,name,tbl_name,sql})))),"catalog or result coverage changed");
- const resultTables=new Map();
+ // The schema and every aggregate share one SQLite statement snapshot.
+ const schemaWitness=`(SELECT json_group_array(json_array(type,name,tbl_name,sql)) FROM (${schemaSQL})) AS schema_json`;
+ const [row,...extra]=await query("SELECT "+[schemaWitness,...expressions].join(","));
+ assert.ok(row&&!extra.length&&Object.keys(row).length===catalog.tables.length+1&&catalog.schemaHash===digest(canonical(JSON.parse(row.schema_json).map(([type,name,tbl_name,sql])=>({type,name,tbl_name,sql})))),"catalog or result coverage changed");
  const totals=Object.fromEntries([...types,"nul_text"].map(type=>[type,0n]));
- for(const [i,{table,column}] of columns.entries()){
-  const result=rows.filter(row=>row.slot===i);
-  assert.equal(result.length,1,"missing or duplicate column");
-  const [row]=result;
-  const count=exactCount(row.rows);
-  const metrics=Object.fromEntries([...types,"nul_text"].map(type=>[type,exactCount(row[type])]));
-  assert.ok(types.reduce((total,type)=>total+metrics[type],0n)===count&&metrics.nul_text<=metrics.text,"storage-class coverage mismatch");
-  const entry=resultTables.get(table)||{table,rows:row.rows,columns:[]};
-  assert.equal(entry.rows,row.rows,"row counts differ within table");
-  entry.columns.push({column,...Object.fromEntries(Object.entries(metrics).map(([type,value])=>[type,String(value)]))});
-  resultTables.set(table,entry);
-  for(const type of Object.keys(totals))totals[type]+=metrics[type];
- }
- return {schema_sha256:catalog.schemaHash,consistency:"one_sqlite_statement_with_catalog_witness",tables:[...resultTables.values()],totals:Object.fromEntries(Object.entries(totals).map(([type,value])=>[type,String(value)])),supported:totals.real===0n};
+ const tables=catalog.tables.map(({name,columns},i)=>{
+  const [rows,aggregates]=JSON.parse(row["t"+i]);
+  const count=exactCount(rows);
+  assert.equal(aggregates.length,columns.length,"column coverage");
+  return {table:name,rows,columns:columns.map((column,j)=>{
+   assert.equal(aggregates[j].length,6,"aggregate shape");
+   const metrics=Object.fromEntries(Object.keys(totals).map((type,k)=>[type,exactCount(aggregates[j][k])]));
+   assert.ok(types.reduce((total,type)=>total+metrics[type],0n)===count&&metrics.nul_text<=metrics.text,"storage-class coverage mismatch");
+   for(const type of Object.keys(totals))totals[type]+=metrics[type];
+   return {column,...Object.fromEntries(Object.entries(metrics).map(([type,value])=>[type,String(value)]))};
+  })};
+ });
+ return {schema_sha256:catalog.schemaHash,consistency:"one_sqlite_statement_with_catalog_witness",tables,totals:Object.fromEntries(Object.entries(totals).map(([type,value])=>[type,String(value)])),supported:totals.real===0n};
 }

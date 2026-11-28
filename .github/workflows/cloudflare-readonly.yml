@@ -2,7 +2,7 @@ name: Cloudflare read-only account diagnostics
 on:
   push:
     branches: [audit/oauth-e2e-20261125]
-    paths: ['qualification/cloudflare-readonly.mjs', '.github/workflows/cloudflare-readonly.yml']
+    paths: ['qualification/cloudflare-readonly.mjs', 'qualification/d1-snapshot.mjs', '.github/workflows/cloudflare-readonly.yml']
   workflow_dispatch:
 permissions:
   contents: read
