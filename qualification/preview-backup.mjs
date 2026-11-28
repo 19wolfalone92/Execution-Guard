@@ -20,7 +20,9 @@ const call=async(path,credential=token,method="GET",payload)=>{
   ...(payload?{body:JSON.stringify(payload)}:{}),signal:AbortSignal.timeout(20000)
  });
  const body=await response.json();
- return {http:response.status,ok:response.ok&&body.success===true,result:body.result,errors:(body.errors||[]).map(e=>e.code).filter(Number.isInteger)};
+  const message=(body.errors||[]).map(e=>e.message).join(" ");
+  const detail=/not authorized|prohibited/i.test(message)?"sql_not_authorized":/no such table/i.test(message)?"missing_table":/too many|too large/i.test(message)?"query_limit":/syntax error/i.test(message)?"sql_syntax":undefined;
+ return {http:response.status,ok:response.ok&&body.success===true,result:body.result,detail,errors:(body.errors||[]).map(e=>e.code).filter(Number.isInteger)};
 };
 const query=(id,sql)=>queryD1(call,id,sql);
 function validated(response,operation){
@@ -137,7 +139,7 @@ try{
  assert.ok(out.checks.native_preserved&&out.checks.integrity,"D1 restore differs from source");
  out.status="PASS";
 }catch(error){
- out.stage=stage;out.http=error.http??null;out.error_codes=error.codes??[];
+ out.stage=stage;out.query_stage=error.stage??null;out.detail=error.detail??null;out.check=error.code==="ERR_ASSERTION"&&["complete projection","D1 restore differs from source","unverified D1 TEXT byte representation","catalog or result coverage changed","missing or duplicate column","invalid aggregate"].includes(error.message)?error.message:undefined;out.http=error.http??null;out.error_codes=error.codes??[];
  process.exitCode=1;
 }finally{
  if(temp)await rm(temp,{recursive:true,force:true});

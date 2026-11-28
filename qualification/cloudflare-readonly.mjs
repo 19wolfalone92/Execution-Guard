@@ -61,7 +61,9 @@ try{
    ...(parameters?{"Content-Type":"application/json"}:{})},...(parameters?{body:JSON.stringify(parameters)}:{}),
    redirect:"error",signal:AbortSignal.timeout(20000)});
   const b=await r.json();
-  return {ok:r.ok&&b.success===true,result:b.result,http:r.status,errors:(b.errors||[]).map(e=>e.code).filter(Number.isInteger)};
+  const message=(b.errors||[]).map(e=>e.message).join(" ");
+  const detail=/not authorized|prohibited/i.test(message)?"sql_not_authorized":/no such table/i.test(message)?"missing_table":/too many|too large/i.test(message)?"query_limit":/syntax error/i.test(message)?"sql_syntax":undefined;
+  return {ok:r.ok&&b.success===true,result:b.result,http:r.status,detail,errors:(b.errors||[]).map(e=>e.code).filter(Number.isInteger)};
  };
  const deployment=async()=>(await call("/workers/scripts/execution-guard/deployments")).result?.deployments?.[0]?.id;
  const bookmark=async()=>(await call("/d1/database/"+productionD1+"/time_travel/bookmark")).result?.bookmark;
@@ -80,6 +82,8 @@ try{
  delete audit.stage;
 }catch(e){
  audit.http=e.http??null;
+ audit.query_stage=e.stage??null;
+ audit.detail=e.detail??null;
  audit.error_codes=e.codes??[];
  process.exitCode=1;
 }

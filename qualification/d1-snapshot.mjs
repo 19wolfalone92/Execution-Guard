@@ -16,6 +16,8 @@ export async function queryD1(call,id,sql,token){
   const error=Error("D1 query rejected");
   error.http=response.http;
   error.codes=response.errors;
+  error.stage=sql.startsWith("PRAGMA")?"column_metadata":sql.startsWith("SELECT -1")?"aggregate":sql.includes("literal_bytes")?"text_bytes":"catalog_or_projection";
+  error.detail=response.detail;
   throw error;
  }
  return response.result[0].results;
@@ -36,7 +38,7 @@ export async function readCatalog(query){
  assert.ok(Array.isArray(schema)&&schema.length>0,"missing schema");
  const tables=[];
  for(const row of schema.filter(row=>row.type==="table")){
-  const columns=await query("PRAGMA main.table_xinfo("+identifier(row.name)+")");
+  const columns=await query("PRAGMA table_xinfo("+identifier(row.name)+")");
   assert.ok(columns.length&&columns.every((c,i)=>c.cid===i&&typeof c.name==="string"),"incomplete column metadata");
   tables.push({name:row.name,columns:columns.map(c=>c.name),metadata:columns});
  }
@@ -61,7 +63,7 @@ export async function auditDataDomain(query){
  });
  // Every count and the catalog witness are evaluated in one SQLite statement
  // on the same snapshot. A changing Time Travel bookmark is reported separately.
- const schemaWitness=`SELECT -1 AS slot,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+ const schemaWitness=`SELECT -1 AS slot,NULL AS rows,NULL AS text,NULL AS integer,NULL AS real,NULL AS blob,NULL AS "null",NULL AS nul_text,
  json_group_array(json_array(type,name,tbl_name,sql)) AS schema_json FROM (${schemaSQL})`;
  const rows=await query([schemaWitness,...sqlColumns].join(" UNION ALL "));
  const witness=rows.find(row=>row.slot===-1);
