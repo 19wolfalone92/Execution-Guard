@@ -1,0 +1,40 @@
+name: Controlled production release 0.6.0
+on:
+  push:
+    branches: [release/eg060-controlled]
+    paths: ['qualification/release-control.mjs', '.github/workflows/release-control.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: execution-guard-controlled-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == '19wolfalone92/Execution-Guard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: git show c248e177613b75111f10d32d67cf309406160ca1:wrangler.jsonc > wrangler.jsonc
+      - run: npm ci
+      - name: Guard and execute controlled release
+        run: node qualification/release-control.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EG_RELEASE_DATA_DOMAIN_APPROVED_SHA: ${{ vars.EG_RELEASE_DATA_DOMAIN_APPROVED_SHA }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
+          EG_PREVIEW_GITHUB_READ_TOKEN: ${{ secrets.EG_PREVIEW_GITHUB_READ_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-control-a${{ github.run_attempt }}
+          path: release-control-evidence.json
+          if-no-files-found: error
