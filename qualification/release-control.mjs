@@ -68,6 +68,23 @@ try{
  out.current_snapshot=snapshotSummary(observed);
  out.current_domain=dataDomain(observed);
  out.matches_last_verified_snapshot=observed.sha256==="e59cce7c6d9b00d97041d4e195819e94244150baa5f0a55cc6e6ed7287bf7ddf";
+ stage="read_owner_evidence";
+ const receiptKey="eg-qualification-browser-d225fdec-205a-402b-8c9e-adf8252d0c44-p";
+ const receiptProject=receiptKey.slice(0,-2);
+ const [receiptRow]=await query(previewId,"SELECT value,revision FROM eg_checkpoints WHERE owner='336868992' AND project='"+receiptKey+"'");
+ assert.ok(receiptRow);
+ const ownerProof=JSON.parse(receiptRow.value);
+ assert.ok(ownerProof.sha===candidate&&ownerProof.proof_project===receiptKey&&ownerProof.project===receiptProject);
+ const toolStates=Object.values(ownerProof.tools||{});
+ const wf="10950ade-364c-452d-be72-fb9ec2ca5ec3";
+ const [workflow]=await query(previewId,"SELECT state FROM eg_workflows WHERE owner='336868992' AND project='"+receiptProject+"' AND id='"+wf+"'");
+ const steps=await query(previewId,"SELECT state,result,evidence,attempts FROM eg_workflow_steps WHERE owner='336868992' AND project='"+receiptProject+"' AND workflow_id='"+wf+"'");
+ out.historical_owner={receipt:receiptKey,revision:receiptRow.revision,sha:ownerProof.sha,version_id:ownerProof.version_id,
+  checked_at:ownerProof.checked_at,state:ownerProof.state,tools:toolStates.filter(t=>t.valid===true&&!t.failed&&!t.blocked_dependency).length,
+  schema:toolStates.filter(t=>t.schema===true).length,unauthorized_rejected:toolStates.filter(t=>t.unauthenticated===true).length,
+  owner:ownerProof.owner_verified===true,pkce:ownerProof.pkce===true,state_validated:ownerProof.state_validated===true,refresh:ownerProof.refresh===true,rotation:ownerProof.refresh_rotation_observed===true,
+  workflow_state:workflow?.state,verified_steps:steps.filter(s=>{try{return s.state==="SUCCEEDED"&&JSON.parse(s.result).verified===true&&JSON.parse(s.evidence).verified===true&&digest(s.result)===JSON.parse(s.evidence).result_sha256;}catch{return false;}}).length,
+  first_attempts:steps.length===7&&steps.every(s=>s.attempts===1)};
  stage="final_release_preflight";
  const gate=await api.get("/actions/runs/46234383985");
  checkRun(gate,{id:430341191,path:".github/workflows/release-preflight.yml"},candidate);
