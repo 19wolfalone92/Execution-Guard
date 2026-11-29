@@ -113,10 +113,10 @@ export async function sameFiles(api,previous,sha,files){
  }
 }
 
-export async function verifiedPreviewBackup(api,sha,runId,maxAge=3600000){
+export async function verifiedPreviewBackup(api,sha,runId,confirmFixture){
  assert.ok(numericId(runId),"missing qualified Preview backup run");
  const run=await api.get("/actions/runs/"+runId);
- checkRun(run,workflows.previewBackup,run.head_sha,{maxAge});
+ checkRun(run,workflows.previewBackup,run.head_sha,{maxAge:Infinity});
  await sameFiles(api,run.head_sha,sha,["qualification/d1-snapshot.mjs","qualification/backup-evidence.mjs",
   "qualification/preview-backup.mjs",".github/workflows/preview-backup.yml","package-lock.json"]);
  const job=await namedJob(api,run,"roundtrip",["Run node qualification/preview-backup.mjs","Run actions/upload-artifact@v7"]);
@@ -126,5 +126,6 @@ export async function verifiedPreviewBackup(api,sha,runId,maxAge=3600000){
   &&p.checks.source_typed_fixture===true&&p.checks.unsupported_real_rejected===true
   &&p.checks.typed_preserved===true&&p.export?.method==="d1_query_snapshot_and_typed_sql"
   &&isDigest(p.source_fingerprint)&&p.source_fingerprint===p.restore_fingerprint,"Preview exact backup evidence");
+ await confirmFixture(p,run);
  return {run_id:run.id,job_id:job.id,artifact_id:evidence.artifact_id,digest:evidence.digest};
 }

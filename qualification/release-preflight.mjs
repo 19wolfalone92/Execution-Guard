@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {createHash,randomBytes} from "node:crypto";
 import {canonical,deploymentMetadata} from "./backup-evidence.mjs";
-import {actions,successfulRuns,namedJob,verifiedPreviewBackup,workflows} from "./actions-evidence.mjs";
+import {actions,successfulRuns,namedJob,workflows} from "./actions-evidence.mjs";
 import {verifyRecordedBackup} from "./verify-backup.mjs";
-import {deployment,previewId,query,sourceId,snapshotSummary} from "./production-backup.mjs";
+import {deployment,qualifiedPreviewBackup,query,sourceId,snapshotSummary,verifyLiveOwnerQualification} from "./production-backup.mjs";
 import {readExactSnapshot} from "./d1-snapshot.mjs";
 const host="https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev",prod="https://execution-guard.19wolf-alone92.workers.dev";
 const account=process.env.CLOUDFLARE_ACCOUNT_ID,read=process.env.CLOUDFLARE_API_TOKEN,manage=process.env.CLOUDFLARE_MANAGEMENT_TOKEN,tick=process.env.EG_PREVIEW_TICK_SECRET;
@@ -99,7 +99,7 @@ if(!out.failure){
    assert.ok(run);
    const verified=await verifyRecordedBackup(github,sha,run.id);
    const p=verified.producer.evidence.payload;
-   const preview=await verifiedPreviewBackup(github,sha,p.preview.run_id);
+   const preview=await qualifiedPreviewBackup(github,sha,p.preview.run_id);
    assert.equal(canonical(preview),canonical(p.preview));
    assert.equal(canonical(await deployment()),canonical(p.production_after));
    const snapshot=await readExactSnapshot(sql=>query(sourceId,sql));
@@ -110,20 +110,7 @@ if(!out.failure){
     backup_digest:verified.producer.evidence.digest,verification_digest:verified.receipt.digest};
   }),
   gate("live_owner_oauth_refresh_and_mcp",async()=>{
-   const version=await get(host,"/qualification/version");
-   assert.ok(version.http===200&&version.body?.sha===sha);
-   const rows=await query(previewId,`SELECT value FROM eg_checkpoints WHERE owner='336868992'
-    AND project GLOB 'eg-qualification-browser-*-p' ORDER BY updated_at DESC LIMIT 50`);
-   const live=rows.some(row=>{
-    try{
-     const x=JSON.parse(row.value),at=Date.parse(x.checked_at);
-     return x.sha===sha&&x.version_id===version.body.version_id&&x.environment==="preview"&&
-      Number.isFinite(at)&&at<=Date.now()&&Date.now()-at<=60*60*1000&&x.state==="SUCCEEDED"&&
-      x.owner_verified===true&&x.pkce===true&&x.state_validated===true&&x.refresh===true&&
-      x.refresh_rotation_observed===true&&x.invalid_refresh_rejected===true&&x.all_tools_valid===true&&Object.keys(x.tools||{}).length===26;
-    }catch{return false;}
-   });
-   assert.ok(live);
+   out.owner=await verifyLiveOwnerQualification(sha);
   })
  ]);
  // The production snapshot excludes REAL. Only the owner can approve a

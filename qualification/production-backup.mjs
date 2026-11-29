@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {spawnSync} from "node:child_process";
 import {canonical,deploymentMetadata,digest} from "./backup-evidence.mjs";
 import {queryD1,readExactSnapshot,typedSqlDump} from "./d1-snapshot.mjs";
-import {actions,branch,repo,repositoryId,isCommit,verifiedPreviewBackup} from "./actions-evidence.mjs";
+import {actions,branch,repo,repositoryId,isCommit,numericId,verifiedPreviewBackup} from "./actions-evidence.mjs";
 
 export const sourceId="e7699170-b634-48ce-a3b0-733aedb9b898";
 export const previewId="657131f8-b0f4-47f3-ab3d-91840843f2db";
@@ -60,6 +60,19 @@ export async function currentBookmark(){
  return r.result.bookmark;
 }
 export const snapshotSummary=snapshot=>({sha256:snapshot.sha256,schema_sha256:snapshot.catalog.schemaHash,tables:snapshot.tables});
+export function dataDomain(snapshot){
+ const counters={text:0n,integer:0n,blob:0n,null:0n,nul_text:0n};
+ for(const record of Object.values(snapshot.records)){
+  for(const row of record.rows){
+   for(const [type,value] of row){
+    assert.ok(["text","integer","blob","null"].includes(type),"unsupported storage class");
+    counters[type]++;
+    if(type==="text"&&/^(?:[0-9A-F]{2})*00/.test(value))counters.nul_text++;
+   }
+  }
+ }
+ return Object.fromEntries(Object.entries(counters).map(([key,value])=>[key,value.toString()]));
+}
 async function controlledTrigger(){
  const workers=await cf("/workers/scripts");
  const tag=workers.result?.find(x=>x.id==="execution-guard")?.tag;
@@ -67,6 +80,59 @@ async function controlledTrigger(){
  const r=await cf("/builds/workers/"+tag+"/triggers",manage);
  const trigger=r.result?.find(t=>t.trigger_uuid===triggerId);
  assert.ok(r.ok&&trigger?.deploy_command==="npx wrangler versions upload"&&JSON.stringify(trigger.branch_includes)===JSON.stringify(["main"]),"production trigger");
+}
+
+export const productionRestoreName=(run,attempt)=>{
+ assert.ok(numericId(run)&&numericId(attempt),"backup attempt identity");
+ return "execution-guard-backup-"+run+"-a"+attempt;
+};
+
+export async function qualifiedPreviewBackup(api,sha,runId){
+ return verifiedPreviewBackup(api,sha,runId,async (proof,run)=>{
+  const {source_id:fixture,restore_id:copy,fixture_run:fixtureRun}=proof;
+  assert.ok(uuid.test(fixture)&&uuid.test(copy)&&fixture!==copy&&/^[1-9][0-9]*$/.test(fixtureRun));
+  await Promise.all([unboundRestore(fixture),unboundRestore(copy)]);
+  await Promise.all([
+   databaseIdentity(fixture,"execution-guard-qual-"+fixtureRun+"-source"),
+   databaseIdentity(copy,"execution-guard-qual-"+run.id+"-restore")
+  ]);
+  for(const id of [fixture,copy]){
+   const snapshot=await readExactSnapshot(sql=>query(id,sql));
+   assert.equal(snapshot.sha256,proof.source_fingerprint,"archived Preview fixture changed");
+  }
+  await checkRemoteIntegrity(copy);
+ });
+}
+
+const previewOrigin="https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev";
+export async function verifyLiveOwnerQualification(sha){
+ const r=await fetch(previewOrigin+"/qualification/version",{redirect:"error",signal:AbortSignal.timeout(20000)});
+ const version=await r.json();
+ assert.ok(r.ok&&version.sha===sha&&uuid.test(version.version_id),"exact live Preview");
+ const rows=await query(previewId,`SELECT project,value FROM eg_checkpoints WHERE owner='336868992'
+  AND project GLOB 'eg-qualification-browser-*-p' ORDER BY updated_at DESC LIMIT 50`);
+ for(const row of rows){
+  let q;
+  try{q=JSON.parse(row.value);}catch{continue;}
+  const at=Date.parse(q.checked_at);
+  if(q.sha!==sha||q.version_id!==version.version_id||q.environment!=="preview"||row.project!==q.proof_project||
+   !/^eg-qualification-browser-[a-f0-9-]{36}-p$/.test(row.project)||q.project!==row.project.slice(0,-2)||
+   !Number.isFinite(at)||at>Date.now()||Date.now()-at>3600000||q.state!=="SUCCEEDED"||
+   !["owner_verified","pkce","state_validated","refresh","refresh_rotation_observed","invalid_refresh_rejected","all_tools_valid"].every(key=>q[key]===true)||
+   q.read_only?.owner_verified!==true||q.read_only.authorization_code_rejected!==true||q.read_only.replay_revoked_grant!==true||
+   typeof q.workflow_id!=="string"||!uuid.test(q.workflow_id)||Object.keys(q.tools||{}).length!==26||
+   !Object.values(q.tools).every(t=>t.valid===true&&t.schema===true&&t.invalid===true&&t.unauthenticated===true&&!t.failed&&!t.blocked_dependency))continue;
+  const [workflow]=await query(previewId,`SELECT state FROM eg_workflows WHERE owner='336868992' AND id='${q.workflow_id}' AND project='${q.project}'`);
+  const steps=await query(previewId,`SELECT state,result,evidence FROM eg_workflow_steps WHERE owner='336868992' AND workflow_id='${q.workflow_id}' AND project='${q.project}'`);
+  const verified=steps.length===7&&steps.every(step=>{
+   try{
+    const result=JSON.parse(step.result),proof=JSON.parse(step.evidence);
+    return step.state==="SUCCEEDED"&&result?.verified===true&&proof?.verified===true&&digest(step.result)===proof.result_sha256;
+   }catch{return false;}
+  });
+  if(workflow?.state==="SUCCEEDED"&&verified)return {receipt:row.project,version_id:version.version_id,workflow_id:q.workflow_id};
+ }
+ throw Error("current owner qualification unavailable");
 }
 
 async function nativeExport(token){
@@ -126,15 +192,20 @@ async function importIsolated(id,name,sql,token){
 
 async function produce(){
  const sha=process.env.GITHUB_SHA,run=process.env.GITHUB_RUN_ID,token=process.env.CLOUDFLARE_D1_BACKUP_TOKEN||manage;
- const out={status:"BLOCKED",sha,run,source:sourceId,repository_id:repositoryId};
+ const attempt=Number(process.env.GITHUB_RUN_ATTEMPT);
+ const out={status:"BLOCKED",sha,run,attempt,source:sourceId,repository_id:repositoryId};
  let stage="identity";
  try{
   fixedEnvironment();
-  assert.ok(/^[0-9]+$/.test(run||"")&&token&&manage);
+  assert.ok(/^[0-9]+$/.test(run||"")&&numericId(attempt)&&token&&manage);
   if(process.env.EG_PRODUCTION_BACKUP_QUALIFIED_SHA)assert.equal(process.env.EG_PRODUCTION_BACKUP_QUALIFIED_SHA,sha);
+  stage="owner_domain_approval";
+  assert.equal(process.env.EG_RELEASE_DATA_DOMAIN_APPROVED_SHA,sha);
+  stage="live_owner_oauth_refresh_and_mcp";
+  out.owner=await verifyLiveOwnerQualification(sha);
   stage="preview_provenance";
   const api=actions(process.env.GITHUB_TOKEN);
-  out.preview=await verifiedPreviewBackup(api,sha,Number(process.env.EG_PREVIEW_BACKUP_RUN));
+  out.preview=await qualifiedPreviewBackup(api,sha,Number(process.env.EG_PREVIEW_BACKUP_RUN));
   stage="source_identity";
   const source=await databaseIdentity(sourceId,"execution-guard-db");
   assert.ok(Number.isSafeInteger(source.file_size)&&source.file_size>0&&source.file_size<=maxSqlBytes,"source size");
@@ -147,6 +218,7 @@ async function produce(){
   stage="source_exact_snapshot";
   const snapshot=await readExactSnapshot(sql=>query(sourceId,sql));
   out.source_snapshot=snapshotSummary(snapshot);
+  out.source_domain=dataDomain(snapshot);
   stage="full_export";
   const native=await nativeExport(token);
   out.native={bookmark:native.bookmark,sha256:digest(native.sql),bytes:native.sql.length};
@@ -163,12 +235,13 @@ async function produce(){
   out.dump_snapshot=await localRestore(sql);
   assert.equal(out.dump_snapshot.sha256,snapshot.sha256,"local restore differs");
   stage="isolated_restore";
-  const name="execution-guard-backup-"+run;
+  const name=productionRestoreName(Number(run),attempt);
   assert.ok(!list.result.some(x=>x.name===name),"unique restore name");
   const created=await cf("/d1/database",token,"POST",{name});
   const id=created.result?.uuid||created.result?.id;
   assert.ok(created.ok&&created.result?.name===name&&uuid.test(id)&&![sourceId,previewId].includes(id));
   out.restore_id=id;
+  out.restore_name=name;
   await databaseIdentity(id,name);
   await importIsolated(id,name,sql,token);
   out.restore_snapshot=snapshotSummary(await readExactSnapshot(sql=>query(id,sql)));

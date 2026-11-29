@@ -3,15 +3,20 @@ import {writeFile} from "node:fs/promises";
 import {canonical,deploymentMetadata} from "./backup-evidence.mjs";
 import {artifactJSON,actions,checkRun,namedJob,workflows,isDigest,numericId,repositoryId} from "./actions-evidence.mjs";
 import {readExactSnapshot} from "./d1-snapshot.mjs";
-import {checkRemoteIntegrity,databaseIdentity,deployment,fixedEnvironment,maxSqlBytes,previewId,query,snapshotSummary,sourceId,unboundRestore,uuid} from "./production-backup.mjs";
+import {checkRemoteIntegrity,dataDomain,databaseIdentity,deployment,fixedEnvironment,maxSqlBytes,previewId,productionRestoreName,query,snapshotSummary,sourceId,unboundRestore,uuid} from "./production-backup.mjs";
 
-export function validateProducer(proof,{sha,runId,now=Date.now()}){
+export function validateProducer(proof,{sha,runId,attempt,now=Date.now()}){
  const parse=value=>typeof value==="string"?Date.parse(value):NaN;
  const start=parse(proof?.timestamp),end=parse(proof?.completed_at);
  assert.ok(Number.isFinite(start)&&Number.isFinite(end)&&end>=start&&now-end<=3600000&&end<=now+10000,"backup evidence freshness");
  assert.ok(proof.status==="PARTIAL"&&proof.roundtrip_complete===true&&proof.sha===sha&&proof.run===String(runId)
-  &&proof.repository_id===repositoryId&&proof.source===sourceId,"backup evidence run or source");
- assert.ok(uuid.test(proof.restore_id)&&![sourceId,previewId].includes(proof.restore_id),"restore identity");
+  &&proof.repository_id===repositoryId&&proof.source===sourceId&&proof.attempt===attempt,"backup evidence run or source");
+ assert.ok(/^eg-qualification-browser-[a-f0-9-]{36}-p$/.test(proof.owner?.receipt)
+  &&uuid.test(proof.owner?.version_id)&&uuid.test(proof.owner?.workflow_id),"owner qualification receipt");
+ assert.ok(Object.keys(proof.source_domain||{}).length===5
+  &&["text","integer","blob","null","nul_text"].every(key=>typeof proof.source_domain[key]==="string"&&/^(0|[1-9][0-9]*)$/.test(proof.source_domain[key]))
+  &&BigInt(proof.source_domain.nul_text)<=BigInt(proof.source_domain.text),"verified domain evidence");
+ assert.ok(uuid.test(proof.restore_id)&&![sourceId,previewId].includes(proof.restore_id)&&proof.restore_name===productionRestoreName(runId,attempt),"restore identity");
  const validFile=item=>Number.isSafeInteger(item?.bytes)&&item.bytes>0&&item.bytes<=maxSqlBytes&&isDigest(item.sha256);
  assert.ok(validFile(proof.native)&&validFile(proof.backup)&&typeof proof.native.bookmark==="string"&&proof.native.bookmark.length>0,"export evidence");
  assert.ok(typeof proof.native.exact==="boolean"&&(proof.native.exact?
@@ -31,8 +36,8 @@ async function producerFromRun(api,sha,runId,{active=false}={}){
  const run=await api.get("/actions/runs/"+runId);
  checkRun(run,workflows.backup,sha,{active,events:["push","workflow_dispatch"]});
  const job=await namedJob(api,run,"backup",["Create isolated backup","Upload backup evidence"]);
- const evidence=await artifactJSON(api,run,job,"backup-evidence","backup-evidence.json");
- validateProducer(evidence.payload,{sha,runId:run.id});
+ const evidence=await artifactJSON(api,run,job,"backup-evidence-a"+run.run_attempt,"backup-evidence.json");
+ validateProducer(evidence.payload,{sha,runId:run.id,attempt:run.run_attempt});
  assert.ok(Date.parse(evidence.payload.timestamp)>=Date.parse(job.started_at)
   &&Date.parse(evidence.payload.completed_at)<=Date.parse(job.completed_at)+1000,"backup evidence job time");
  return {run,job,evidence};
@@ -55,7 +60,7 @@ export async function verifyRecordedBackup(api,sha,runId){
  const {run,evidence}=producer;
  const verifier=await namedJob(api,run,"independent-verification",["Independently verify Cloudflare snapshots","Upload independent receipt"]);
  assert.notEqual(verifier.id,producer.job.id);
- const receipt=await artifactJSON(api,run,verifier,"backup-verification","backup-verification.json");
+ const receipt=await artifactJSON(api,run,verifier,"backup-verification-a"+run.run_attempt,"backup-verification.json");
  verifyReceipt(receipt.payload,evidence.payload,{sha,run,producer,verifier});
  return {producer,receipt,verifier};
 }
@@ -71,7 +76,7 @@ async function verifyLive(){
   const p=evidence.payload;
   stage="cloudflare_identity";
   await databaseIdentity(sourceId,"execution-guard-db");
-  await databaseIdentity(p.restore_id,"execution-guard-backup-"+run.id);
+  await databaseIdentity(p.restore_id,p.restore_name);
   await unboundRestore(p.restore_id);
   const before=await deployment();
   assert.equal(canonical(before),canonical(p.production_before));
@@ -79,10 +84,12 @@ async function verifyLive(){
   const source=await readExactSnapshot(sql=>query(sourceId,sql));
   stage="source_snapshot_match";
   assert.ok(canonical(snapshotSummary(source))===canonical(p.source_snapshot),"source snapshot changed");
+  assert.ok(canonical(dataDomain(source))===canonical(p.source_domain),"source data domain differs");
   stage="restore_snapshot_read";
   const restored=await readExactSnapshot(sql=>query(p.restore_id,sql));
   stage="restore_snapshot_match";
   assert.ok(canonical(snapshotSummary(restored))===canonical(p.source_snapshot),"restore snapshot differs");
+  assert.ok(canonical(dataDomain(restored))===canonical(p.source_domain),"restored data domain differs");
   stage="restore_integrity";
   await checkRemoteIntegrity(p.restore_id);
   stage="deployment_check";
