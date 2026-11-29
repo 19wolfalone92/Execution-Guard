@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readExactSnapshot} from "./d1-snapshot.mjs";
 const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
 const sha="107b572c4daead9312ed86027d04205de421d880";
 const key="eg-qualification-browser-0e7263d8-7e7b-4fa1-bc93-a701bce8386b-p";
@@ -11,7 +12,8 @@ assert.equal(process.env.GITHUB_REPOSITORY,"19wolfalone92/Execution-Guard");
 assert.equal(process.env.GITHUB_REF,"refs/heads/diagnostics/eg-060-owner-receipt");
 assert.equal(account,"04b45c9393f4e12159c6b8118ec54791");
 assert.ok(token);
-const path="https://api.cloudflare.com/client/v4/accounts/"+account+"/d1/database/"+preview;
+const d1Base="https://api.cloudflare.com/client/v4/accounts/"+account+"/d1/database/";
+const path=d1Base+preview;
 const upstream=async (url,body)=>{
  const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(15000),
   headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},
@@ -20,8 +22,10 @@ const upstream=async (url,body)=>{
  if(!res.ok||j.success!==true)throw Object.assign(Error("Cloudflare API"),{status:res.status});
  return j.result;
 };
-const query=async(sql,params)=>{
- const result=await upstream(path+"/query",{sql,params});
+const fixtureSource="3e05216a-d805-4b0e-af41-f57df7d71430",fixtureRestore="b26f316a-a47c-4266-a553-a580fc6568a0";
+const query=async(sql,params,id=preview)=>{
+ assert.ok([preview,fixtureSource,fixtureRestore].includes(id));
+ const result=await upstream(d1Base+id+"/query",{sql,params});
  assert.ok(result?.length===1&&result[0].success===true&&Array.isArray(result[0].results));
  return result[0].results;
 };
@@ -123,4 +127,19 @@ if(tick&&out.github_diagnostic?.verified&&out.github_diagnostic.fixture_credenti
  });
  out.original_dag.verified=after?.state==="SUCCEEDED"&&out.original_dag.steps.length===7&&out.original_dag.steps.every(x=>x.verified);
 }
+const archiveFingerprint="bbdd7e30c863d7588d563d5137690ba391b2c659504d4aa495f12babd1a1f990";
+try{
+ const expected=[[fixtureSource,"execution-guard-qual-46184009584-source"],[fixtureRestore,"execution-guard-qual-46184260434-restore"]];
+ const snapshots=[];
+ for(const [id,name] of expected){
+  const me=await upstream(d1Base+id);
+  assert.ok((me.uuid||me.id)===id&&me.name===name);
+  snapshots.push((await readExactSnapshot(sql=>query(sql,[],id))).sha256);
+ }
+ const quick=await query("PRAGMA quick_check",[],fixtureRestore);
+ const keys=await query("PRAGMA foreign_key_check",[],fixtureRestore);
+ out.archived_fixture={source:fixtureSource,restore:fixtureRestore,archived_sha256:archiveFingerprint,
+  source_sha256:snapshots[0],restore_sha256:snapshots[1],
+  verifies:snapshots.every(h=>h===archiveFingerprint)&&quick[0]?.quick_check==="ok"&&keys.length===0};
+}catch(e){out.archived_fixture={verifies:false,error:label(e.name),http:e.status??null};}
 console.log("EG_OWNER_RECEIPT "+JSON.stringify(out));
