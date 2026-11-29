@@ -85,6 +85,19 @@ try{
   owner:ownerProof.owner_verified===true,pkce:ownerProof.pkce===true,state_validated:ownerProof.state_validated===true,refresh:ownerProof.refresh===true,rotation:ownerProof.refresh_rotation_observed===true,
   workflow_state:workflow?.state,verified_steps:steps.filter(s=>{try{return s.state==="SUCCEEDED"&&JSON.parse(s.result).verified===true&&JSON.parse(s.evidence).verified===true&&digest(s.result)===JSON.parse(s.evidence).result_sha256;}catch{return false;}}).length,
   first_attempts:steps.length===7&&steps.every(s=>s.attempts===1)};
+ const activePreview=await get("https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev/qualification/version");
+ out.current_preview=activePreview.body;
+ const ownerRows=await query(previewId,"SELECT project,revision,value,updated_at FROM eg_checkpoints WHERE owner='336868992' AND project GLOB 'eg-qualification-browser-*-p' ORDER BY updated_at DESC LIMIT 10");
+ out.recent_owner_receipts=ownerRows.map(row=>{
+  let proof;
+  try{proof=JSON.parse(row.value);}catch{return {receipt:row.project,malformed:true};}
+  const at=Date.parse(proof.checked_at);
+  return {receipt:row.project,revision:row.revision,persisted_at:row.updated_at,sha:proof.sha,version_id:proof.version_id,
+   state:proof.state,checked_at:proof.checked_at,age_seconds:Number.isFinite(at)?Math.floor((Date.now()-at)/1000):null,
+   matches_candidate:proof.sha===candidate,matches_current_version:proof.version_id===activePreview.body?.version_id,
+   all_26:proof.all_tools_valid===true,positive_tools:Object.values(proof.tools||{}).filter(x=>x.valid===true&&!x.failed&&!x.blocked_dependency).length,
+   owner:proof.owner_verified===true,pkce:proof.pkce===true,refresh:proof.refresh===true,rotation:proof.refresh_rotation_observed===true};
+ });
  stage="final_release_preflight";
  const gate=await api.get("/actions/runs/46234383985");
  checkRun(gate,{id:430341191,path:".github/workflows/release-preflight.yml"},candidate);
