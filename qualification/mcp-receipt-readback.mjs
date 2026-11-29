@@ -81,4 +81,46 @@ if(tick){
  const j=await r.json().catch(()=>null);
  out.github_diagnostic={http:r.status,fixture_credential:j?.credential_configured===true,verified:j?.verified===true,error:label(j?.error),upstream_http:Number.isSafeInteger(j?.trace?.http)?j.trace.http:null,rate_limit_exhausted:j?.trace?.rate_limit_exhausted===true};
 }
+const recent=await query("SELECT project,value,revision FROM eg_checkpoints WHERE owner=? AND project GLOB 'eg-qualification-browser-*-p' ORDER BY updated_at DESC LIMIT 12",[owner]);
+out.current_owner_runs=recent.flatMap(r=>{
+ const q=JSON.parse(r.value);
+ if(q.sha!==sha||q.version_id!==v.version_id||q.proof_project!==r.project||q.environment!=="preview")return [];
+ const outcomes=tools.map(name=>[name,q.tools?.[name]?.valid===true,q.tools?.[name]?.unauthenticated===true]);
+ return [{receipt:r.project,state:label(q.state),revision:r.revision,checked_at:q.checked_at,workflow_id:uuid(q.workflow_id),
+  owner_verified:q.owner_verified===true,pkce:q.pkce===true,state_validated:q.state_validated===true,refresh:q.refresh===true,rotation:q.refresh_rotation_observed===true,
+  all_26_verified:q.all_tools_valid===true&&outcomes.every(x=>x[1]&&x[2]),positive:outcomes.filter(x=>x[1]).length,
+  rejected_without_auth:outcomes.filter(x=>x[2]).length,failed_tools:outcomes.filter(x=>!x[1]).map(x=>x[0])}];
+});
+const oldWorkflow="a54b686d-1870-4c7c-90b7-c3e18f17598f";
+const stableHost="https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev";
+const workflowState=()=>query("SELECT state FROM eg_workflows WHERE id=? AND owner=? AND project=?",[oldWorkflow,owner,project]);
+if(tick&&out.github_diagnostic?.verified&&out.github_diagnostic.fixture_credential&&v.sha===sha&&p.workflow_id===oldWorkflow){
+ const [before]=await workflowState();
+ out.original_dag={id:oldWorkflow,before:label(before?.state),ticks:0};
+ for(let i=0;i<10;i++){
+  const [current]=await workflowState();
+  if(!["QUEUED","RETRYING","RUNNING","BLOCKED"].includes(current?.state))break;
+  const other=await query(`SELECT
+   (SELECT COUNT(*) FROM eg_workflows WHERE owner=? AND project<>? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED')) AS workflows,
+   (SELECT COUNT(*) FROM eg_tasks WHERE owner=? AND project<>? AND state IN ('queued','running')) AS tasks`,[owner,project,owner,project]);
+  if(other.length!==1||other[0].workflows!==0||other[0].tasks!==0){
+   out.original_dag.waiting_reason="other_preview_work";
+   break;
+  }
+  const r=await fetch(stableHost+"/qualification/tick",{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+tick},signal:AbortSignal.timeout(35000)});
+  const j=await r.json().catch(()=>null);
+  assert.ok(r.ok&&j?.status==="tick_completed"&&j.environment==="preview");
+  out.original_dag.ticks++;
+  const ready=await query("SELECT COUNT(*) AS n FROM eg_workflow_steps WHERE workflow_id=? AND owner=? AND project=? AND state='RETRYING' AND available_at>?",[oldWorkflow,owner,project,Date.now()]);
+  if(ready[0]?.n){out.original_dag.waiting_reason="retry_window";break;}
+ }
+ const [after]=await workflowState();
+ out.original_dag.after=label(after?.state);
+ const steps=await query("SELECT step_key,state,attempts,error_code,result,evidence FROM eg_workflow_steps WHERE workflow_id=? AND owner=? AND project=? ORDER BY step_key",[oldWorkflow,owner,project]);
+ out.original_dag.steps=steps.map(s=>{
+  const result=JSON.parse(s.result||"null"),evidence=JSON.parse(s.evidence||"null");
+  return {key:s.step_key,state:s.state,attempts:s.attempts,error:label(s.error_code),verified:s.state==="SUCCEEDED"&&result?.verified===true&&evidence?.verified===true&&createHash("sha256").update(s.result).digest("hex")===evidence.result_sha256};
+ });
+ out.original_dag.verified=after?.state==="SUCCEEDED"&&out.original_dag.steps.length===7&&out.original_dag.steps.every(x=>x.verified);
+}
 console.log("EG_OWNER_RECEIPT "+JSON.stringify(out));
