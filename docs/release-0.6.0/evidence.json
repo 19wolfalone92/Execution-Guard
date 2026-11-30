@@ -137,149 +137,6 @@
     "legacy_tables_and_fingerprints_preserved_before_and_after_promotion": true,
     "proof_run": 46361523280
   },
-  "safety": {
-    "run": 46362716880,
-    "job": 141661284804,
-    "report": {
-      "status": "PASS",
-      "checked_at": "2026-11-30T05:54:43.445Z",
-      "scope": "Unauthenticated production boundaries and exact current data-domain observation; no bearer tokens",
-      "unauthenticated": {
-        "task_submit": 401,
-        "task_status": 401,
-        "task_cancel": 401,
-        "whoami": 401,
-        "checkpoint_get": 401,
-        "checkpoint_put": 401,
-        "project_create": 401,
-        "project_get": 401,
-        "project_update": 401,
-        "project_history": 401,
-        "project_resume": 401,
-        "workflow_create": 401,
-        "workflow_start": 401,
-        "workflow_status": 401,
-        "workflow_pause": 401,
-        "workflow_resume": 401,
-        "workflow_cancel": 401,
-        "workflow_retry": 401,
-        "workflow_dependencies_get": 401,
-        "task_evidence_get": 401,
-        "github_repository_status": 401,
-        "github_commit_status": 401,
-        "github_workflow_status": 401,
-        "execution_audit": 401,
-        "execution_finalize": 401,
-        "system_health": 401
-      },
-      "preview_routes": {
-        "/qualification/oauth": 404,
-        "/qualification/version": 404,
-        "/qualification/tick": 404
-      },
-      "database_integrity": {
-        "quick_check": "ok",
-        "foreign_key_violations": 0,
-        "scope": "Supported remote D1 checks; full local integrity_check was also performed on the release export"
-      },
-      "domain": {
-        "text": "472",
-        "integer": "171",
-        "blob": "0",
-        "null": "119",
-        "nul_text": "0"
-      },
-      "snapshot": {
-        "sha256": "476c43cf8d340ce4e6c710875c1cb173e02035cabeba3cbe773e02ec3aad8834",
-        "schema_sha256": "87d18e86ab47f0ecf47e21290d75acc03a72cd733c0d60d085dc06073de7b405",
-        "tables": {
-          "eg_checkpoints": {
-            "rows": 35,
-            "sha256": "4f8d4fa91910413d821642bf824e9b96a23f17fd986e2a3ccf09df13ef527de2"
-          },
-          "eg_execution_audit": {
-            "rows": 4,
-            "sha256": "6aa68886fc08bba90f4df4b4134e933c0dc27bb4f8334a6c2ed08abfe621c1b5"
-          },
-          "eg_probe": {
-            "rows": 1,
-            "sha256": "e56072175b29f8bfd816ed2f410fc44823a51b334d5823f01207f949ff4bd1ad"
-          },
-          "eg_project_history": {
-            "rows": 2,
-            "sha256": "9e194eb7790b1040e0bdd67cfe8f611a280249fae8cb159a508b605aa7d83667"
-          },
-          "eg_projects": {
-            "rows": 1,
-            "sha256": "56b1aa5f20f52d040925ad6deb7a6bb681ef04d1a7c961245a143bdbaba4130a"
-          },
-          "eg_tasks": {
-            "rows": 26,
-            "sha256": "219adb6f0c230d142d5fb478638d692e04d3595b8465666e152fe3c42698b149"
-          },
-          "eg_workflow_steps": {
-            "rows": 7,
-            "sha256": "97ad7f77b8464ccf6e0cc2b442e260208179210561cba1d9d532d5d24eed5708",
-            "order_sha256": "63a5eb57de64117e6ac85a4148b1adf9bc3718b6575f650d92ebf73812d933da"
-          },
-          "eg_workflows": {
-            "rows": 1,
-            "sha256": "4b3d174fb06c390a28ab0dd36263be694152408fffe1825ab9192284dfaed2f2"
-          }
-        }
-      },
-      "domain_scope": "Every observed user table and column; unsupported storage classes fail closed. Observation is after authorized qualification writes, not the release backup snapshot.",
-      "deployment": [
-        {
-          "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
-          "versions": [
-            {
-              "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
-              "percentage": 100
-            }
-          ]
-        }
-      ],
-      "health": true
-    }
-  },
-  "legacy_mcp": {
-    "environment": "Production through existing Codex connector",
-    "tools": [
-      "whoami",
-      "task_submit",
-      "task_status",
-      "task_cancel",
-      "checkpoint_put",
-      "checkpoint_get"
-    ],
-    "positive": "6/6",
-    "owner_verified": true,
-    "scopes": [
-      "eg:read",
-      "eg:write"
-    ],
-    "health_task": "00164bc3-65bd-4102-b431-36fff182794b",
-    "health_task_succeeded_first_attempt": true,
-    "cancelled_task": "081c8d34-bb2d-4db4-be82-255c7973990b",
-    "deduplication": true,
-    "checkpoint_cas": true,
-    "checkpoint_readback": true,
-    "invalid_project": "Rejected by connector JSON Schema before server call",
-    "concurrent_idempotency": {
-      "task_id": "5a6a8ca3-042c-46a4-8083-f1fbfb7c30c5",
-      "two_simultaneous_submissions_one_persisted_task": true
-    },
-    "concurrent_checkpoint_cas": {
-      "expected_revision": 1,
-      "successful_writes": 1,
-      "conflicts": 1,
-      "readback_revision": 2
-    },
-    "sha256_task": "8369babb-0b4c-477c-b477-a25e1b0c9f79",
-    "sha256_succeeded_first_attempt": true,
-    "concurrent_task_succeeded_first_attempt": true
-  },
   "cron_acceptance": {
     "run": 46362239734,
     "job": 141659775393,
@@ -650,13 +507,6 @@
     "BLOCKED": 1,
     "UNVERIFIED": 0
   },
-  "resumed_from": {
-    "main_checkpoint": 56,
-    "codex_checkpoint": 12,
-    "main_unchanged": true,
-    "production_redeploy_performed": false,
-    "public_release_published": false
-  },
   "operational_backup": {
     "run": 46521305414,
     "producer_job": 142210495204,
@@ -923,5 +773,169 @@
     },
     "public_release": "HOLD",
     "decision": "NO GO for full operational acceptance"
+  },
+  "pre_cp58_resume_from": {
+    "main_checkpoint": 56,
+    "codex_checkpoint": 12,
+    "main_unchanged": true,
+    "production_redeploy_performed": false,
+    "public_release_published": false
+  },
+  "cp58_baseline": {
+    "main_revision": 57,
+    "codex_revision": 13
+  },
+  "cp57_legacy_mcp_evidence": {
+    "environment": "Production through existing Codex connector",
+    "tools": [
+      "whoami",
+      "task_submit",
+      "task_status",
+      "task_cancel",
+      "checkpoint_put",
+      "checkpoint_get"
+    ],
+    "positive": "6/6",
+    "owner_verified": true,
+    "scopes": [
+      "eg:read",
+      "eg:write"
+    ],
+    "health_task": "00164bc3-65bd-4102-b431-36fff182794b",
+    "health_task_succeeded_first_attempt": true,
+    "cancelled_task": "081c8d34-bb2d-4db4-be82-255c7973990b",
+    "deduplication": true,
+    "checkpoint_cas": true,
+    "checkpoint_readback": true,
+    "invalid_project": "Rejected by connector JSON Schema before server call",
+    "concurrent_idempotency": {
+      "task_id": "5a6a8ca3-042c-46a4-8083-f1fbfb7c30c5",
+      "two_simultaneous_submissions_one_persisted_task": true
+    },
+    "concurrent_checkpoint_cas": {
+      "expected_revision": 1,
+      "successful_writes": 1,
+      "conflicts": 1,
+      "readback_revision": 2
+    },
+    "sha256_task": "8369babb-0b4c-477c-b477-a25e1b0c9f79",
+    "sha256_succeeded_first_attempt": true,
+    "concurrent_task_succeeded_first_attempt": true
+  },
+  "historical_production_safety": {
+    "run": 46362716880,
+    "job": 141661284804,
+    "report": {
+      "status": "PASS",
+      "checked_at": "2026-11-30T05:54:43.445Z",
+      "scope": "Unauthenticated production boundaries and exact current data-domain observation; no bearer tokens",
+      "unauthenticated": {
+        "task_submit": 401,
+        "task_status": 401,
+        "task_cancel": 401,
+        "whoami": 401,
+        "checkpoint_get": 401,
+        "checkpoint_put": 401,
+        "project_create": 401,
+        "project_get": 401,
+        "project_update": 401,
+        "project_history": 401,
+        "project_resume": 401,
+        "workflow_create": 401,
+        "workflow_start": 401,
+        "workflow_status": 401,
+        "workflow_pause": 401,
+        "workflow_resume": 401,
+        "workflow_cancel": 401,
+        "workflow_retry": 401,
+        "workflow_dependencies_get": 401,
+        "task_evidence_get": 401,
+        "github_repository_status": 401,
+        "github_commit_status": 401,
+        "github_workflow_status": 401,
+        "execution_audit": 401,
+        "execution_finalize": 401,
+        "system_health": 401
+      },
+      "preview_routes": {
+        "/qualification/oauth": 404,
+        "/qualification/version": 404,
+        "/qualification/tick": 404
+      },
+      "database_integrity": {
+        "quick_check": "ok",
+        "foreign_key_violations": 0,
+        "scope": "Supported remote D1 checks; full local integrity_check was also performed on the release export"
+      },
+      "domain": {
+        "text": "472",
+        "integer": "171",
+        "blob": "0",
+        "null": "119",
+        "nul_text": "0"
+      },
+      "snapshot": {
+        "sha256": "476c43cf8d340ce4e6c710875c1cb173e02035cabeba3cbe773e02ec3aad8834",
+        "schema_sha256": "87d18e86ab47f0ecf47e21290d75acc03a72cd733c0d60d085dc06073de7b405",
+        "tables": {
+          "eg_checkpoints": {
+            "rows": 35,
+            "sha256": "4f8d4fa91910413d821642bf824e9b96a23f17fd986e2a3ccf09df13ef527de2"
+          },
+          "eg_execution_audit": {
+            "rows": 4,
+            "sha256": "6aa68886fc08bba90f4df4b4134e933c0dc27bb4f8334a6c2ed08abfe621c1b5"
+          },
+          "eg_probe": {
+            "rows": 1,
+            "sha256": "e56072175b29f8bfd816ed2f410fc44823a51b334d5823f01207f949ff4bd1ad"
+          },
+          "eg_project_history": {
+            "rows": 2,
+            "sha256": "9e194eb7790b1040e0bdd67cfe8f611a280249fae8cb159a508b605aa7d83667"
+          },
+          "eg_projects": {
+            "rows": 1,
+            "sha256": "56b1aa5f20f52d040925ad6deb7a6bb681ef04d1a7c961245a143bdbaba4130a"
+          },
+          "eg_tasks": {
+            "rows": 26,
+            "sha256": "219adb6f0c230d142d5fb478638d692e04d3595b8465666e152fe3c42698b149"
+          },
+          "eg_workflow_steps": {
+            "rows": 7,
+            "sha256": "97ad7f77b8464ccf6e0cc2b442e260208179210561cba1d9d532d5d24eed5708",
+            "order_sha256": "63a5eb57de64117e6ac85a4148b1adf9bc3718b6575f650d92ebf73812d933da"
+          },
+          "eg_workflows": {
+            "rows": 1,
+            "sha256": "4b3d174fb06c390a28ab0dd36263be694152408fffe1825ab9192284dfaed2f2"
+          }
+        }
+      },
+      "domain_scope": "Every observed user table and column; unsupported storage classes fail closed. Observation is after authorized qualification writes, not the release backup snapshot.",
+      "deployment": [
+        {
+          "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
+          "versions": [
+            {
+              "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+              "percentage": 100
+            }
+          ]
+        }
+      ],
+      "health": true
+    }
+  },
+  "mcp_current": {
+    "existing_codex_registered": 26,
+    "existing_codex_positive_calls": 26,
+    "raw_authenticated_tools_list": "UNVERIFIED",
+    "ordinary_new_and_old_chats": "UNVERIFIED",
+    "post_reauthorization_availability": "UNVERIFIED",
+    "same_app_and_endpoint_preserved": true,
+    "duplicate_tool_names": 0,
+    "registered_root_contracts_match": 26
   }
 }
