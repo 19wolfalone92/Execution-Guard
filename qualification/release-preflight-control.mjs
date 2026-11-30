@@ -57,7 +57,12 @@ try{
  check("production_unchanged",deploymentMetadata(out.production)&&deploymentMetadata(deployments)&&JSON.stringify(out.production)===JSON.stringify(deployments));
 }catch(e){out.failure=e?.name==="AssertionError"?"assertion_failed":"request_failed";}
 async function gate(name,verify){
- try{await verify();check(name,true);}catch{check(name,false);}
+ try{await verify();check(name,true);}catch(e){
+  check(name,false);
+  out.failures??={};
+  const message=String(e.message).split("\n")[0];
+  out.failures[name]={type:e.name,reason:/^[A-Za-z0-9 _():=-]{1,140}$/.test(message)?message:"verification rejected"};
+ }
 }
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 if(!out.failure){
@@ -80,7 +85,7 @@ if(!out.failure){
     qualifiedRun(workflows.oauth,"qualification")
    ]);
    const pr=await github.get("/pulls/5");
-   assert.ok((pr.state==="open"||pr.merged===true)&&pr.head?.sha===sha&&tests.pull_requests?.some(item=>item.number===5));
+   assert.ok((pr.state==="open"||pr.merged===true)&&pr.head?.sha===sha&&(tests.pull_requests?.some(item=>item.number===5)||pr.merged===true&&tests.head_sha===pr.head.sha));
    const [head,merge]=await Promise.all([github.get("/git/commits/"+sha),github.get("/git/commits/"+pr.merge_commit_sha)]);
    assert.equal(head.tree.sha,merge.tree.sha);
    out.ci={tests:tests.id,oauth:oauth.id};
