@@ -11,13 +11,13 @@ const manage=process.env.CLOUDFLARE_MANAGEMENT_TOKEN;
 let stage="production_identity";
 const statement=(sql,params=[])=>({
  sql,params,bind(...values){return statement(sql,values)},
- async all(){const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",{sql,params});assert.ok(r.ok&&r.result?.[0]?.success);return {results:r.result[0].results};},
+ async all(){const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",{sql,params});assert.ok(r.ok&&r.result?.[0]?.success,"D1 REST statement status="+r.http+" errors="+JSON.stringify(r.errors));return {results:r.result[0].results};},
  async first(){return (await this.all()).results[0]??null;},
- async run(){const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",{sql,params});assert.ok(r.ok&&r.result?.[0]?.success);return r.result[0];}
+ async run(){const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",{sql,params});assert.ok(r.ok&&r.result?.[0]?.success,"D1 REST statement status="+r.http+" errors="+JSON.stringify(r.errors));return r.result[0];}
 });
 const db={prepare:sql=>statement(sql),async batch(items){
  const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",items.map(({sql,params})=>({sql,params})));
- assert.ok(r.ok&&r.result?.length===items.length&&r.result.every(x=>x.success));
+ assert.ok(r.ok&&r.result?.length===items.length&&r.result.every(x=>x.success),"D1 REST batch status="+r.http+" errors="+JSON.stringify(r.errors)+" length="+r.result?.length);
  return r.result;
 }};
 try{
@@ -30,9 +30,9 @@ try{
  out.deployment=await deployment();
  stage="project_memory";
  let initial=await projectGet(db,owner,{project});
- if(!initial.found)await projectCreate(db,owner,{project,record:{goal:"Production 0.6.0 scheduler qualification",repository:{owner:"19wolfalone92",repo:"Execution-Guard"},commit:sha,stage:"created"}});
+ if(!initial.found)out.project_create=await projectCreate(db,owner,{project,record:{goal:"Production 0.6.0 scheduler qualification",repository:{owner:"19wolfalone92",repo:"Execution-Guard"},commit:sha,stage:"created"}});
  initial=await projectGet(db,owner,{project});
- assert.ok(initial.found);
+ assert.ok(initial.found,"project readback; create="+JSON.stringify(out.project_create));
  const updated=await projectUpdate(db,owner,{project,expected_revision:initial.revision,patch:{stage:"cron-qualification"}});
  assert.equal(updated.revision,initial.revision+1);
  const conflict=await projectUpdate(db,owner,{project,expected_revision:initial.revision,patch:{stage:"stale"}});
