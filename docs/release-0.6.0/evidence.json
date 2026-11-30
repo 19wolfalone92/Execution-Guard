@@ -387,10 +387,13 @@
     "entries": 62,
     "tracked_files": 56,
     "timezone": "UTC",
-    "crc": "PASS local; CI verification pending",
+    "crc": "PASS in CI and independent downloaded artifact",
     "legacy_timezone_dependent_sha256": "bab7de04382f6bb342cc50e5fc9d09a7590668169b59b7d6ad6d4240993f82e3",
     "root_cause": "git archive ZIP DOS timestamps used process timezone. Europe/Minsk produced08:39:22; UTC produced05:39:22. All56 source files, paths, CRCs, compression sizes, modes and extra fields matched. Only date_time differed.",
-    "fix": "Pin TZ=UTC, retain hard-coded archive SHA256 gate and compare every file to immutable Git blobs. No runtime or production changes."
+    "fix": "Pin TZ=UTC, retain hard-coded archive SHA256 gate and compare every file to immutable Git blobs. No runtime or production changes.",
+    "proof_run": 46519157429,
+    "artifact_id": 15426426668,
+    "artifact_digest": "2ddfd11ad98a414c1f3197658f6ef65ab65f71009869d58b9f5d596f2eb82c34"
   },
   "limits": [
     "Universal SQLite REAL remains unqualified; exact typed backup fails closed on unsupported values.",
@@ -461,9 +464,9 @@
       "id": "F",
       "requirement": "Резервный снимок production D1",
       "status": "PASS",
-      "environment": "Production D1 before cutover",
-      "test_and_limit": "Fresh native export145370 bytes;532 typed values; stable snapshot and independent verifier.",
-      "evidence": "46234384014/attempts/7",
+      "environment": "Production D10.6.0",
+      "test_and_limit": "Fresh eight-table native export173649 bytes;85 rows/852 values; exact stable snapshot, isolated restore and independent original-artifact verifier. All previous backups retained.",
+      "evidence": "46521305414/142210495204;15427591962",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
@@ -502,7 +505,7 @@
       "requirement": "26 доступных инструментов ChatGPT",
       "status": "BLOCKED",
       "environment": "Codex / ChatGPT connector",
-      "test_and_limit": "Only6 tools exposed in this Codex session; ordinary ChatGPT and Work availability unverified.",
+      "test_and_limit": "Ordinary ChatGPT baseline and current Codex expose6 tools. Existing app remains1.0.0; Update tools pending; no app recreation or permission weakening.",
       "evidence": "live tool inventory;6 real production calls",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
@@ -611,19 +614,19 @@
       "id": "U",
       "requirement": "Изолированное восстановление production",
       "status": "PASS",
-      "environment": "Isolated D1",
-      "test_and_limit": "Independent verifier reread all restored schema/typed rows and checked provenance. Restore ed5f33a8 retained.",
-      "evidence": "46234384014/141657862148",
+      "environment": "Isolated remote D1",
+      "test_and_limit": "New a8664ce5 restore: all8 tables, schema, typed rows and workflow row order independently equal; quick_check and foreign keys pass.",
+      "evidence": "46521305414/142210877509;15427292528",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
     {
       "id": "V",
       "requirement": "Межчатовое продолжение",
-      "status": "UNVERIFIED",
-      "environment": "Two independent supported chats",
-      "test_and_limit": "Separate real cross-chat continuation has not been performed.",
-      "evidence": "Current session is insufficient",
+      "status": "PARTIAL",
+      "environment": "ordinary ChatGPT → Codex",
+      "test_and_limit": "Real checkpoint continuation3→4 and original completed task recovered without resubmission. Cross-chat project_resume and DAG continuation remain UNVERIFIED; not replaced by two calls in one session.",
+      "evidence": "eg-cross-chat-qualification-060 r4;59093209-9b4a-4a86-9816-7179941faa5b",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
@@ -632,7 +635,7 @@
       "requirement": "Регистрация 26 через Update tools",
       "status": "BLOCKED",
       "environment": "ChatGPT app UI",
-      "test_and_limit": "Update tools needs owner action. Cloud browser chatgpt.com denied by network policy; app not recreated.",
+      "test_and_limit": "Existing app Update tools still requires owner UI action. No API refresh operation available; chatgpt.com remains excluded by current network policy.",
       "evidence": "UI Domain forbidden; current6-tool catalog",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
@@ -640,8 +643,139 @@
   ],
   "matrix_counts": {
     "PASS": 16,
-    "PARTIAL": 3,
+    "PARTIAL": 4,
     "BLOCKED": 2,
-    "UNVERIFIED": 2
+    "UNVERIFIED": 1
+  },
+  "resumed_from": {
+    "main_checkpoint": 56,
+    "codex_checkpoint": 12,
+    "main_unchanged": true,
+    "production_redeploy_performed": false,
+    "public_release_published": false
+  },
+  "operational_backup": {
+    "run": 46521305414,
+    "producer_job": 142210495204,
+    "verifier_job": 142210877509,
+    "producer_artifact": 15427591962,
+    "producer_artifact_digest": "9267b6c2bc3e56ce68a7937ec99d2d9c6769a0818154c8d4cb6c995302712090",
+    "verifier_artifact": 15427292528,
+    "verifier_artifact_digest": "cf2a143c3a3c402847b85313a8b5c6123900adf9d3fd94d6e5fca8738b91fc8f",
+    "verification": {
+      "status": "PASS",
+      "repository_id": 1471469300,
+      "run_id": 46521305414,
+      "attempt": 1,
+      "sha": "ac88758e6c4410aa6bc7bc27329685a5d9f07567",
+      "main": "750471047faae58a8874de7915d7bc11819165de",
+      "source": "e7699170-b634-48ce-a3b0-733aedb9b898",
+      "production_before": [
+        {
+          "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
+          "versions": [
+            {
+              "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+              "percentage": 100
+            }
+          ]
+        }
+      ],
+      "producer_job_id": 142210495204,
+      "producer_artifact_id": 15427591962,
+      "producer_digest": "sha256:9267b6c2bc3e56ce68a7937ec99d2d9c6769a0818154c8d4cb6c995302712090",
+      "restore_id": "a8664ce5-d87d-4520-8706-6d3c167831a2",
+      "restore_name": "execution-guard-backup-46521305414-a1",
+      "snapshot": {
+        "sha256": "7e9e79e7a3eb1449aed6b6f5163c298cce6a1bbb2cf491d58529c17ce09bab1e",
+        "schema_sha256": "87d18e86ab47f0ecf47e21290d75acc03a72cd733c0d60d085dc06073de7b405",
+        "tables": {
+          "eg_checkpoints": {
+            "rows": 38,
+            "sha256": "5b57b25fec1044673f2affda5fe412cd47bdfb46e2715149ac549dc8a3bc51a0"
+          },
+          "eg_execution_audit": {
+            "rows": 4,
+            "sha256": "6aa68886fc08bba90f4df4b4134e933c0dc27bb4f8334a6c2ed08abfe621c1b5"
+          },
+          "eg_probe": {
+            "rows": 1,
+            "sha256": "e56072175b29f8bfd816ed2f410fc44823a51b334d5823f01207f949ff4bd1ad"
+          },
+          "eg_project_history": {
+            "rows": 2,
+            "sha256": "9e194eb7790b1040e0bdd67cfe8f611a280249fae8cb159a508b605aa7d83667"
+          },
+          "eg_projects": {
+            "rows": 1,
+            "sha256": "56b1aa5f20f52d040925ad6deb7a6bb681ef04d1a7c961245a143bdbaba4130a"
+          },
+          "eg_tasks": {
+            "rows": 31,
+            "sha256": "c2775fd3a005d819241f77c4ebd63a5bc9a5c6ea4ff37bee07d624178ac8f951"
+          },
+          "eg_workflow_steps": {
+            "rows": 7,
+            "sha256": "f3058b4592e047dc6b37e36dc013b99c3cc0dad9414a4375225908a99ae1f699",
+            "order_sha256": "9f786fbe7b66a1ac8f1cdcf02afaa083612f95586d0b7c93ac7ea7b6cb200a0e"
+          },
+          "eg_workflows": {
+            "rows": 1,
+            "sha256": "10f2df33aecf1e328781236844ee7415ef64813f3024a7a4fec4cbc074f6eab0"
+          }
+        }
+      },
+      "domain": {
+        "text": "538",
+        "integer": "194",
+        "blob": "0",
+        "null": "120",
+        "nul_text": "0"
+      },
+      "backup": {
+        "method": "cloudflare_native_export",
+        "sha256": "8999f6c67448228fa853032afcae5f6abb65390b4d1654ec3769cbfc06cb8682",
+        "bytes": 173649
+      },
+      "verified_at": "2026-11-30T21:53:37.768Z",
+      "deployment": [
+        {
+          "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
+          "versions": [
+            {
+              "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+              "percentage": 100
+            }
+          ]
+        }
+      ]
+    },
+    "approved_cleanup": {
+      "performed": true,
+      "source": "3e05216a-d805-4b0e-af41-f57df7d71430",
+      "retained": "b26f316a-a47c-4266-a553-a580fc6568a0",
+      "sha256": "bbdd7e30c863d7588d563d5137690ba391b2c659504d4aa495f12babd1a1f990",
+      "production_backups_deleted": 0
+    },
+    "retention": "New isolated D1 and all previous production backup copies retained; SQL never published"
+  },
+  "cross_chat": {
+    "source_environment": "ordinary ChatGPT",
+    "continuation_environment": "Codex",
+    "project": "eg-cross-chat-qualification-060",
+    "source_revision": 3,
+    "continued_revision": 4,
+    "task_id": "59093209-9b4a-4a86-9816-7179941faa5b",
+    "task_resubmitted": false,
+    "task_state": "succeeded",
+    "digest": "25551f89c9ba17e33d6d29979b18e7b3b163269a2279208dab7e3d2af1696bec",
+    "checkpoint_and_legacy_task_continuity": "PASS",
+    "project_memory_and_dag_cross_chat": "UNVERIFIED"
+  },
+  "supplementary_validation": {
+    "existing_backup_type_tests": "109/109 PASS",
+    "artifact_origin_negative_tests": "10 negative scenarios rejected; approved branch accepted; original default preserved",
+    "archive_negative_checks": "Timestamp-dependent archive and one-byte corruption rejected",
+    "production_source_changed": false
   }
 }

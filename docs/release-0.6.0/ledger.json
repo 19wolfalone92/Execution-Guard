@@ -4,140 +4,140 @@
     {
       "id": "A",
       "state": "PASS",
-      "evidence": "PR5;46361523280",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "PR5;46361523280"
     },
     {
       "id": "B",
       "state": "PASS",
-      "evidence": "46361523280",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46361523280"
     },
     {
       "id": "C",
       "state": "PASS",
-      "evidence": "46234384005/141276104278",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46234384005/141276104278"
     },
     {
       "id": "D",
       "state": "PASS",
-      "evidence": "46234384005;46362716880",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46234384005;46362716880"
     },
     {
       "id": "E",
       "state": "PASS",
-      "evidence": "46234388172;46234384079;main tree ac3e3487",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46234388172;46234384079;main tree ac3e3487"
     },
     {
       "id": "F",
       "state": "PASS",
-      "evidence": "46234384014/attempts/7",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46521305414/142210495204;15427591962"
     },
     {
       "id": "G",
       "state": "PASS",
-      "evidence": "46361523280",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46361523280"
     },
     {
       "id": "H",
       "state": "UNVERIFIED",
-      "reason": "Fresh live owner Preview PASS; production existing owner grant works. Fresh production PKCE authorization unverified.",
-      "matrix_status": "PARTIAL"
+      "matrix_status": "PARTIAL",
+      "reason": "Fresh live owner Preview PASS; production existing owner grant works. Fresh production PKCE authorization unverified."
     },
     {
       "id": "I",
       "state": "UNVERIFIED",
-      "reason": "Fresh Preview refresh/rotation PASS. Production refresh/rotation has not been directly exercised.",
-      "matrix_status": "PARTIAL"
+      "matrix_status": "PARTIAL",
+      "reason": "Fresh Preview refresh/rotation PASS. Production refresh/rotation has not been directly exercised."
     },
     {
       "id": "J",
       "state": "BLOCKED",
-      "reason": "Only6 tools exposed in this Codex session; ordinary ChatGPT and Work availability unverified.",
-      "matrix_status": "BLOCKED"
+      "matrix_status": "BLOCKED",
+      "reason": "Ordinary ChatGPT baseline and current Codex expose6 tools. Existing app remains1.0.0; Update tools pending; no app recreation or permission weakening."
     },
     {
       "id": "K",
       "state": "PASS",
-      "evidence": "46362239734/141659775393;",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46362239734/141659775393;"
     },
     {
       "id": "L",
       "state": "PASS",
-      "evidence": "46234384005",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46234384005"
     },
     {
       "id": "M",
       "state": "PASS",
-      "evidence": "46362239734;Codex checkpoint probe rev2",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46362239734;Codex checkpoint probe rev2"
     },
     {
       "id": "N",
       "state": "UNVERIFIED",
-      "reason": "Second real owner unavailable; workerd simulations do not prove live cross-owner isolation.",
-      "matrix_status": "UNVERIFIED"
+      "matrix_status": "UNVERIFIED",
+      "reason": "Second real owner unavailable; workerd simulations do not prove live cross-owner isolation."
     },
     {
       "id": "O",
       "state": "UNVERIFIED",
-      "reason": "Preview26/26 live; production6/6 positive through connector and26/26 unauthenticated requests denied. Other20 positive calls and authenticated tools/list unverified.",
-      "matrix_status": "PARTIAL"
+      "matrix_status": "PARTIAL",
+      "reason": "Preview26/26 live; production6/6 positive through connector and26/26 unauthenticated requests denied. Other20 positive calls and authenticated tools/list unverified."
     },
     {
       "id": "P",
       "state": "PASS",
-      "evidence": "46362239734/141659775393;eg-qualification-3d6ba142-f7ea-4784-8c6c-ea5b399154c9",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46362239734/141659775393;eg-qualification-3d6ba142-f7ea-4784-8c6c-ea5b399154c9"
     },
     {
       "id": "Q",
       "state": "PASS",
-      "evidence": "46362239734/141659775393;",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46362239734/141659775393;"
     },
     {
       "id": "R",
       "state": "PASS",
-      "evidence": "00164bc3;8369babb;5a6a8ca3;46362239734",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "00164bc3;8369babb;5a6a8ca3;46362239734"
     },
     {
       "id": "S",
       "state": "PASS",
-      "evidence": "46361523280;46234384005",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46361523280;46234384005"
     },
     {
       "id": "T",
       "state": "PASS",
-      "evidence": "46234384014/attempts/7;46361523280",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46234384014/attempts/7;46361523280"
     },
     {
       "id": "U",
       "state": "PASS",
-      "evidence": "46234384014/141657862148",
-      "matrix_status": "PASS"
+      "matrix_status": "PASS",
+      "evidence": "46521305414/142210877509;15427292528"
     },
     {
       "id": "V",
       "state": "UNVERIFIED",
-      "reason": "Separate real cross-chat continuation has not been performed.",
-      "matrix_status": "UNVERIFIED"
+      "matrix_status": "PARTIAL",
+      "reason": "Real checkpoint continuation3→4 and original completed task recovered without resubmission. Cross-chat project_resume and DAG continuation remain UNVERIFIED; not replaced by two calls in one session."
     },
     {
       "id": "W",
       "state": "BLOCKED",
-      "reason": "Update tools needs owner action. Cloud browser chatgpt.com denied by network policy; app not recreated.",
-      "matrix_status": "BLOCKED"
+      "matrix_status": "BLOCKED",
+      "reason": "Existing app Update tools still requires owner UI action. No API refresh operation available; chatgpt.com remains excluded by current network policy."
     }
   ]
 }

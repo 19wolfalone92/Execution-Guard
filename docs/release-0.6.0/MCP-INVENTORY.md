@@ -46,3 +46,5 @@ Production negative evidence: [Actions46362716880](https://github.com/19wolfalon
 |ChatGPT Work|Unavailable for this acceptance|UNVERIFIED|
 
 Owner action: ChatGPT settings → apps → existing **Execution Guard pro** → **Update tools**, retaining endpoint and OAuth. The cloud browser cannot access chatgpt.com (`Domain forbidden`); no restriction was bypassed. After the update, verify actual catalog and every positive call in a supported session. Do not infer client execution from server declaration.
+
+Возобновлённая проверка: существующее приложение остаётся1.0.0, текущий release `PluginRelease_e527bf58630881919c67d506d09fd604`; API tools refresh не найден. В ordinary ChatGPT (checkpoint56) и текущем Codex —6 инструментов. Update tools запрошен у владельца; результат обновления пока не получен.
