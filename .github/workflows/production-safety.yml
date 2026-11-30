@@ -6,6 +6,47 @@ on:
 permissions:
   contents: read
 jobs:
+  retained-backup-and-capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Verify retained backup and capacity without changing resources
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFile} from 'node:fs/promises';
+          import {cf,query,deployment,unboundRestore,databaseIdentity} from './qualification/production-backup.mjs';
+          import {readExactSnapshot} from './qualification/d1-snapshot.mjs';
+          const out={mode:'READ_ONLY',checked_at:new Date().toISOString()};
+          const id='ed5f33a8-7d14-446e-aeaf-fe1664fe9b80';
+          await databaseIdentity(id,'execution-guard-backup-46234384014-a7');
+          await unboundRestore(id);
+          const saved=await readExactSnapshot(sql=>query(id,sql));
+          assert.equal(saved.sha256,'ed78edfbb787ae28e955981f03db30473963ca5b92b924bfb99b45d9c7bb5325');
+          out.retained_pre_cutover_backup={status:'PASS',id,snapshot_sha256:saved.sha256,scope:'Original pre-cutover copy, not a backup of later writes'};
+          const list=await cf('/d1/database?per_page=100');
+          assert.ok(list.ok&&Array.isArray(list.result));
+          out.database_count=list.info?.total_count??list.result.length;
+          out.execution_guard_resources=list.result.filter(x=>/^execution-guard(?:-|$)/.test(x.name)).map(x=>({id:x.uuid||x.id,name:x.name}));
+          out.additional_restore_capacity={status:out.database_count<10?'AVAILABLE':'BLOCKED',reason:out.database_count<10?'Existing free-tier slot':'Free-tier10 database ceiling; no deletion or paid resources authorized by this diagnostic'};
+          out.deployment=await deployment();
+          await writeFile('retained-backup.json',JSON.stringify(out));
+          console.log('EG_RETAINED_BACKUP '+JSON.stringify(out));
+          JS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: retained-backup-and-capacity
+          path: retained-backup.json
+          if-no-files-found: error
   safety:
     runs-on: ubuntu-latest
     timeout-minutes: 5
