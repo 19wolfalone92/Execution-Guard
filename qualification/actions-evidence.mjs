@@ -62,24 +62,25 @@ export async function namedJob(api,run,name,requiredSteps=[]){
  return job;
 }
 
-export function checkArtifact(artifact,run,job,name){
+export function checkArtifact(artifact,run,job,name,{expectedBranch=branch}={}){
+ assert.ok([branch,"qualification/eg060-production"].includes(expectedBranch),"unapproved evidence branch");
  assert.ok(numericId(artifact?.id)&&artifact.name===name&&artifact.expired===false
   &&numericId(artifact.size_in_bytes)&&artifact.size_in_bytes<=1024*1024
   &&/^sha256:[0-9a-f]{64}$/.test(artifact.digest),"artifact identity or digest");
  const ref=artifact.workflow_run;
  assert.ok(ref?.id===run.id&&ref.repository_id===repositoryId&&ref.head_repository_id===repositoryId
-  &&ref.head_sha===run.head_sha&&ref.head_branch===branch,"artifact origin");
+  &&ref.head_sha===run.head_sha&&ref.head_branch===expectedBranch,"artifact origin");
  const at=Date.parse(artifact.created_at);
  assert.ok(Number.isFinite(at)&&at>=Date.parse(job.started_at)&&at<=Date.parse(job.completed_at)+1000,"artifact time");
 }
 
-export async function artifactJSON(api,run,job,name,file){
+export async function artifactJSON(api,run,job,name,file,options={}){
  assert.ok(/^[a-z0-9-]+\.json$/.test(file),"invalid evidence filename");
  const result=await api.get("/actions/runs/"+run.id+"/artifacts?per_page=100&name="+encodeURIComponent(name));
  const artifacts=(result.artifacts||[]).filter(item=>item.name===name);
  assert.equal(artifacts.length,1,"artifact membership");
  const [artifact]=artifacts;
- checkArtifact(artifact,run,job,name);
+ checkArtifact(artifact,run,job,name,options);
  const response=await api.request("/actions/artifacts/"+artifact.id+"/zip",{redirect:"manual"});
  if(response.status!==302)throw Object.assign(Error("artifact redirect"),{http:response.status});
  const target=new URL(response.headers.get("location"));

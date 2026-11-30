@@ -175,7 +175,7 @@ export async function checkRemoteIntegrity(id,token){
  const [integrity]=await query(id,"PRAGMA quick_check",token);
  assert.ok(integrity?.quick_check==="ok"&&(await query(id,"PRAGMA foreign_key_check",token)).length===0,"restored integrity");
 }
-async function importIsolated(id,name,sql,token){
+export async function importIsolated(id,name,sql,token){
  await unboundRestore(id);
  const temp=await mkdtemp(join(tmpdir(),"eg-verified-backup-"));
  try{

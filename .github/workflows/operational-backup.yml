@@ -1,0 +1,59 @@
+name: Current production backup and independent isolated restore
+on:
+  push:
+    branches: [qualification/eg060-production]
+    paths: ['qualification/operational-backup.mjs', '.github/workflows/operational-backup.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: execution-guard-production-backup
+  cancel-in-progress: false
+env:
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  EG_RELEASE_DATA_DOMAIN_APPROVED_SHA: ${{ vars.EG_RELEASE_DATA_DOMAIN_APPROVED_SHA }}
+  GITHUB_TOKEN: ${{ github.token }}
+jobs:
+  producer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: npm ci --no-audit --no-fund
+      - name: Create current isolated backup
+        run: node qualification/operational-backup.mjs produce
+        env:
+          CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
+          EG_APPROVED_SYNTHETIC_SOURCE_CLEANUP: "3e05216a-d805-4b0e-af41-f57df7d71430"
+      - name: Upload producer evidence
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: operational-backup-a${{ github.run_attempt }}
+          path: operational-backup.json
+          if-no-files-found: error
+  independent-verifier:
+    needs: producer
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Independently read source restore and original artifact provenance
+        run: node qualification/operational-backup.mjs verify
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: operational-verification-a${{ github.run_attempt }}
+          path: operational-verification.json
+          if-no-files-found: error
