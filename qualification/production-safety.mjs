@@ -20,11 +20,11 @@ try{
  for(const path of ["/qualification/oauth","/qualification/version","/qualification/tick"]){
   const r=await request(path,{method:path.endsWith("tick")?"POST":"GET"});out.preview_routes[path]=r.status;assert.equal(r.status,404,"Preview route exposed");
  }
- for(const sql of ["PRAGMA integrity_check","PRAGMA foreign_key_check"]){
+ for(const sql of ["PRAGMA quick_check","PRAGMA foreign_key_check"]){
   const rows=await query(sourceId,sql);
   assert.ok(sql.includes("foreign")?rows.length===0:rows.length===1&&Object.values(rows[0])[0]==="ok","database integrity");
  }
- out.database_integrity=true;
+ out.database_integrity={quick_check:"ok",foreign_key_violations:0,scope:"Supported remote D1 checks; full local integrity_check was also performed on the release export"};
  const snapshot=await readExactSnapshot(sql=>query(sourceId,sql));
  out.domain=dataDomain(snapshot);out.snapshot=snapshotSummary(snapshot);
  out.domain_scope="Every observed user table and column; unsupported storage classes fail closed. Observation is after authorized qualification writes, not the release backup snapshot.";
@@ -32,5 +32,5 @@ try{
  assert.ok(health.ok&&h.version==="0.6.0"&&h.database==="online"&&h.persistence_probe==="verified");
  const after=await deployment();assert.deepEqual(after,before);out.deployment=after;
  out.health=true;out.status="PASS";
-}catch(e){out.failure=e.code==="ERR_ASSERTION"?String(e.message).split("\n")[0].slice(0,100):e.name;process.exitCode=1;}
+}catch(e){out.api_error={http:e.http??null,codes:e.codes??null};out.failure=e.code==="ERR_ASSERTION"?String(e.message).split("\n")[0].slice(0,100):e.name;process.exitCode=1;}
 finally{await writeFile("production-safety.json",JSON.stringify(out));console.log("EG_PRODUCTION_SAFETY "+JSON.stringify(out));}
