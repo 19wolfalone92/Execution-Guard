@@ -1,0 +1,318 @@
+{
+  "origin": "Current Codex tool registry TypeScript declarations; not a raw authenticated tools/list response",
+  "count": 26,
+  "tools": [
+    {
+      "name": "checkpoint_get",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_checkpoint_get",
+      "required": [
+        "project"
+      ],
+      "properties": [
+        "project"
+      ]
+    },
+    {
+      "name": "checkpoint_put",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_checkpoint_put",
+      "required": [
+        "expected_revision",
+        "project",
+        "value"
+      ],
+      "properties": [
+        "expected_revision",
+        "project",
+        "value"
+      ]
+    },
+    {
+      "name": "execution_audit",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_execution_audit",
+      "required": [
+        "limit",
+        "project"
+      ],
+      "properties": [
+        "limit",
+        "project"
+      ]
+    },
+    {
+      "name": "execution_finalize",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_execution_finalize",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "github_commit_status",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_github_commit_status",
+      "required": [
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "properties": [
+        "owner",
+        "repo",
+        "sha"
+      ]
+    },
+    {
+      "name": "github_repository_status",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_github_repository_status",
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "properties": [
+        "owner",
+        "repo"
+      ]
+    },
+    {
+      "name": "github_workflow_status",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_github_workflow_status",
+      "required": [
+        "owner",
+        "repo",
+        "run_id"
+      ],
+      "properties": [
+        "owner",
+        "repo",
+        "run_id"
+      ]
+    },
+    {
+      "name": "project_create",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_project_create",
+      "required": [
+        "project",
+        "record"
+      ],
+      "properties": [
+        "project",
+        "record"
+      ]
+    },
+    {
+      "name": "project_get",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_project_get",
+      "required": [
+        "project"
+      ],
+      "properties": [
+        "project"
+      ]
+    },
+    {
+      "name": "project_history",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_project_history",
+      "required": [
+        "limit",
+        "project"
+      ],
+      "properties": [
+        "limit",
+        "project"
+      ]
+    },
+    {
+      "name": "project_resume",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_project_resume",
+      "required": [
+        "project"
+      ],
+      "properties": [
+        "project"
+      ]
+    },
+    {
+      "name": "project_update",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_project_update",
+      "required": [
+        "expected_revision",
+        "patch",
+        "project"
+      ],
+      "properties": [
+        "expected_revision",
+        "patch",
+        "project"
+      ]
+    },
+    {
+      "name": "system_health",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_system_health",
+      "required": [],
+      "properties": []
+    },
+    {
+      "name": "task_cancel",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_task_cancel",
+      "required": [
+        "project",
+        "task_id"
+      ],
+      "properties": [
+        "project",
+        "task_id"
+      ]
+    },
+    {
+      "name": "task_evidence_get",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_task_evidence_get",
+      "required": [
+        "project",
+        "step_key",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "step_key",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "task_status",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_task_status",
+      "required": [
+        "project",
+        "task_id"
+      ],
+      "properties": [
+        "project",
+        "task_id"
+      ]
+    },
+    {
+      "name": "task_submit",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_task_submit",
+      "required": [
+        "idempotency_key",
+        "kind",
+        "payload",
+        "project"
+      ],
+      "properties": [
+        "idempotency_key",
+        "kind",
+        "payload",
+        "project"
+      ]
+    },
+    {
+      "name": "whoami",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_whoami",
+      "required": [],
+      "properties": []
+    },
+    {
+      "name": "workflow_cancel",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_cancel",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "workflow_create",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_create",
+      "required": [
+        "idempotency_key",
+        "name",
+        "project",
+        "steps"
+      ],
+      "properties": [
+        "idempotency_key",
+        "name",
+        "project",
+        "steps"
+      ]
+    },
+    {
+      "name": "workflow_dependencies_get",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_dependencies_get",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "workflow_pause",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_pause",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "workflow_resume",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_resume",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "workflow_retry",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_retry",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "workflow_start",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_start",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    },
+    {
+      "name": "workflow_status",
+      "registered_alias": "mcp__codex_apps__execution_guard_pro_workflow_status",
+      "required": [
+        "project",
+        "workflow_id"
+      ],
+      "properties": [
+        "project",
+        "workflow_id"
+      ]
+    }
+  ]
+}

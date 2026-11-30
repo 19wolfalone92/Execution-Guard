@@ -1,0 +1,99 @@
+{
+  "scope": "Actual authenticated Codex connector calls observed in this session. This JSON is an observation ledger, not a signed OAuth/MCP transport receipt.",
+  "client_count": 26,
+  "server_source_reference_count": 26,
+  "root_contracts_match": 26,
+  "positive_call_count": 26,
+  "tools_list": {
+    "authenticated_raw_response": "UNVERIFIED",
+    "reason": "The exposed26 named tool APIs do not expose raw initialize/tools/list or OAuth protocol control."
+  },
+  "project": "eg-qualification-cp58-20261201",
+  "main_workflow": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+  "control_workflow": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+  "positive_conditions": {
+    "task_submit": "Created bounded diagnostic task; later SHA task completed via Cron",
+    "task_status": "Returned persisted cancelled task and succeeded SHA result with expected digest",
+    "task_cancel": "Queued task6209f4c7 cancelled_now=true, attempts0",
+    "whoami": "authenticated=true, owner_verified=true, scopes eg:read/eg:write",
+    "checkpoint_get": "Dedicated checkpoint found with saved value/revision",
+    "checkpoint_put": "Saved revisions1/2; concurrent expected1 produced exactly one save and one conflict",
+    "project_create": "Dedicated structured project created at revision1",
+    "project_get": "Goal/rules/main SHA preserved",
+    "project_update": "Expected revision1 saved2, stale1 rejected",
+    "project_history": "Revisions1/2/3 retained with FAIL CLOSED rules",
+    "project_resume": "found=true, resume_ready=true, reconcile_required=true",
+    "workflow_create": "Seven-step DAG and bounded control created; same key deduplicates; changed definition rejected",
+    "workflow_start": "CREATED→QUEUED",
+    "workflow_status": "Persisted PAUSED/FAILED/CANCELLED states and result evidence read",
+    "workflow_pause": "Control paused; main paused after4 successful first-attempt steps",
+    "workflow_resume": "Control PAUSED→QUEUED with audit event",
+    "workflow_cancel": "Retried control→CANCELLED, attempt count remains1",
+    "workflow_retry": "Expected failed SHA step attempts1/max2→RETRYING/QUEUED",
+    "workflow_dependencies_get": "Seven-node graph and dependency edges match persisted definition",
+    "task_evidence_get": "Existing production save step SUCCEEDED with verified evidence and digest",
+    "github_repository_status": "Verified repository id1471469300/full_name",
+    "github_commit_status": "Valid read returned pending/0 statuses, independently matched GitHub API; not CI success evidence",
+    "github_workflow_status": "Run46521305414 completed/success with correct run id/SHA",
+    "execution_audit": "Observed project/workflow start/pause/resume/retry/cancel events",
+    "execution_finalize": "Existing production workflow3d6ba142 independently verified7/7 through real MCP",
+    "system_health": "online/database online/persistence_probe verified"
+  },
+  "independent_readback": {
+    "run": 46525534098,
+    "job": 142225418042,
+    "artifact": 15428898645,
+    "digest": "de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb",
+    "scope": "Independent CF binding/version and stored synthetic record/evidence corroboration; not raw MCP traffic capture"
+  },
+  "concurrency": [
+    {
+      "status": "fulfilled",
+      "result": "{\"status\":\"saved\",\"project\":\"eg-qualification-cp58-20261201\",\"revision\":2,\"updated_at\":\"2026-11-30T22:13:57.149Z\"}"
+    },
+    {
+      "status": "fulfilled",
+      "result": "{\"status\":\"conflict\",\"project\":\"eg-qualification-cp58-20261201\"}"
+    }
+  ],
+  "negative_results": [
+    "Stale project revision rejected",
+    "Changed workflow idempotency definition rejected",
+    "Changed diagnostic task payload under same key rejected"
+  ],
+  "autonomous_task": {
+    "id": "ae4d2718-05dd-40c8-a534-c2183e8984c0",
+    "expected_sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5",
+    "result": {
+      "found": true,
+      "task_id": "ae4d2718-05dd-40c8-a534-c2183e8984c0",
+      "project": "eg-qualification-cp58-20261201",
+      "kind": "sha256_verify",
+      "state": "succeeded",
+      "attempts": 1,
+      "created_at": 1796077205633,
+      "updated_at": 1796077209769,
+      "result": {
+        "verified": true,
+        "sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5",
+        "expected_sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5"
+      },
+      "error_code": null
+    },
+    "deduplicated": true,
+    "scope": "Cron without client advancement. Does not reproduce forced OpenAI limit/WebSocket failure."
+  },
+  "current_app": {
+    "id": "asdk_app_6b06b104ebcc8191b6ce27689d76a701",
+    "package_version": "1.0.0",
+    "release": "PluginRelease_e527bf58630881919c67d506d09fd604",
+    "recreated": false
+  },
+  "limitations": [
+    "Raw authenticated initialize/tools/list not captured",
+    "Normal ChatGPT new/old session and after reauthorization not observed in this session",
+    "Fresh production OAuth lifecycle not exercised; active grant preserved",
+    "No second authorized real account supplied",
+    "Independent chat2 receipt absent; main DAG remains PAUSED4/7"
+  ]
+}

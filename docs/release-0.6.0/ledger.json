@@ -57,9 +57,9 @@
     },
     {
       "id": "J",
-      "state": "BLOCKED",
-      "matrix_status": "BLOCKED",
-      "reason": "Ordinary ChatGPT baseline and current Codex expose6 tools. Existing app remains1.0.0; Update tools pending; no app recreation or permission weakening."
+      "state": "UNVERIFIED",
+      "matrix_status": "PARTIAL",
+      "reason": "Current existing Codex session exposes26/26, all invoked. Ordinary ChatGPT new/old chats and after reauthorization not observed; separate chat receipt not received."
     },
     {
       "id": "K",
@@ -81,15 +81,15 @@
     },
     {
       "id": "N",
-      "state": "UNVERIFIED",
-      "matrix_status": "UNVERIFIED",
-      "reason": "Second real owner unavailable; workerd simulations do not prove live cross-owner isolation."
+      "state": "BLOCKED",
+      "matrix_status": "BLOCKED",
+      "reason": "No second authorized real account/session supplied. Production is strictly owner-only; no synthetic identity or configuration weakening counts as live owner isolation."
     },
     {
       "id": "O",
-      "state": "UNVERIFIED",
-      "matrix_status": "PARTIAL",
-      "reason": "Preview26/26 live; production6/6 positive through connector and26/26 unauthenticated requests denied. Other20 positive calls and authenticated tools/list unverified."
+      "state": "PASS",
+      "matrix_status": "PASS",
+      "evidence": "CP58-CLIENT-OBSERVATIONS.json;46525534098/142225418042"
     },
     {
       "id": "P",
@@ -131,13 +131,13 @@
       "id": "V",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Real checkpoint continuation3→4 and original completed task recovered without resubmission. Cross-chat project_resume and DAG continuation remain UNVERIFIED; not replaced by two calls in one session."
+      "reason": "Project rules/history1/2/3 persisted. New real MCP DAG ecc5cbc2 is PAUSED after4 first-attempt successful steps; remaining3 preserved for independent chat resume. No chat2 receipt yet."
     },
     {
       "id": "W",
-      "state": "BLOCKED",
-      "matrix_status": "BLOCKED",
-      "reason": "Existing app Update tools still requires owner UI action. No API refresh operation available; chatgpt.com remains excluded by current network policy."
+      "state": "UNVERIFIED",
+      "matrix_status": "PARTIAL",
+      "reason": "Registration26 and all26 root parameter/required sets match source. Same app/endpoint/OAuth/package1.0.0 retained. Authenticated raw tools/list and full wire schema/client parity not captured."
     }
   ]
 }

@@ -1,73 +1,96 @@
-# Execution Guard Pro0.6.0 — итог возобновлённой квалификации
+# Execution Guard Pro0.6.0 — CP58 operational qualification
 
-**PRODUCTION RELEASED — QUALIFICATION PARTIAL. Полная эксплуатационная готовность пока не доказана.**
+**PRODUCTION RELEASED — QUALIFICATION PARTIAL. NO GO for full operational acceptance and public GitHub Release.**
 
-Состояние восстановлено из основного checkpoint56 и Codex12. Более свежих ревизий при начальном чтении не было. Merge и production deployment повторно не выполнялись.
+Baseline is independently read main checkpoint57 / Codex13. No newer checkpoint was found at the start. Merge, production deployment and migrations were not repeated. FEATURE FREEZE and FAIL CLOSED remain active.
 
-|Объект|Проверенное состояние|
+## Verified production state
+
+|Object|State|
 |---|---|
-|PR5|MERGED; [PR](https://github.com/19wolfalone92/Execution-Guard/pull/5)|
-|Production|0.6.0, traffic100%|
+|Production|0.6.0,100% traffic|
 |Main SHA|`750471047faae58a8874de7915d7bc11819165de`|
-|Qualified candidate|`c248e177613b75111f10d32d67cf309406160ca1`|
-|Source tree обоих коммитов|`ac3e3487b7a49bcae06e15e91a03965777a63917`|
-|Worker Version|`d22e328d-1dea-41e2-ae6b-bb1f9f671ece`|
-|Deployment|`db1cdae7-dd75-41a8-900b-37bc909a6f6b`|
-|Production DAG|`3d6ba142-f7ea-4784-8c6c-ea5b399154c9`, SUCCEEDED,7/7 first attempts|
-|Production Cron|PASS; ранее подтверждённое реальное исполнение сохранено|
-|Health / D1 / existing OAuth grant|PASS; свежая read-only проверка, существующий владелец и eg:read/eg:write|
-|Backup/restore текущего снимка8 таблиц|PASS с независимым verifier|
-|Archive SHA256|PASS после исправления timezone|
-|Matrix A–W|16 PASS /4 PARTIAL /2 BLOCKED /1 UNVERIFIED|
-|GitHub Release|Не опубликован; незавершённые обязательные критерии не обходились|
+|Candidate/source equivalence|c248e177…; identical tree ac3e3487b7a49bcae06e15e91a03965777a63917|
+|Worker Version ID|`d22e328d-1dea-41e2-ae6b-bb1f9f671ece`|
+|Deployment ID|`db1cdae7-dd75-41a8-900b-37bc909a6f6b`|
+|PR5|Already MERGED; no new merge|
+|Current Codex catalog|**26 registered /26 real positive calls checked**|
+|Original production DAG|3d6ba142-f7ea-4784-8c6c-ea5b399154c9, SUCCEEDED,7/7 verified again through newly available MCP execution_finalize|
+|New cross-chat fixture DAG|ecc5cbc2-21b4-4be4-8ec4-9296c4036842, intentionally PAUSED after4 successful first-attempt steps;3 preserved for second-session continuation|
+|Control DAG|ae79a871-3e84-4a59-a63b-8191ab434f1c: expected SHA mismatch FAILED once, retry queued, then CANCELLED before a second execution|
+|Live bounded autonomous task|ae4d2718-05dd-40c8-a534-c2183e8984c0, SHA verified via Cron on first attempt; same key deduplicates|
+|Current matrix|17 PASS /5 PARTIAL /1 BLOCKED /0 UNVERIFIED|
+|Fully closed since57|**One criterion: O**|
 
-## Исправление выпускного архива
+## MCP discovery, registration and actual execution
 
-Причина — часовой пояс процесса `git archive`: ZIP DOS timestamp был08:39:22 в Europe/Minsk и05:39:22 в UTC. Побайтно одинаковы все56 файлов и пути; различались только date_time контейнера. Проверка двух вариантов воспроизвела оба hash. Зафиксирован `TZ=UTC`; жёсткая проверка SHA256 сохранена. CI дополнительно сравнивает каждый файл с точным Git blob, запрещает пропуски/дубликаты и проверяет CRC.
+All26 tools are now exposed in the previously existing Codex conversation and were invoked with valid arguments. [Per-tool results](MCP-INVENTORY.md) include all26 names and checked outcomes. Project Memory create/get/update/history/resume, workflow start/pause/resume/retry/cancel/dependencies, evidence, audit and finalization were real authenticated production calls in the dedicated logical test project `eg-qualification-cp58-20261201`.
 
-Корректный архив `Execution-Guard-0.6.0-7504710.zip`: SHA256 **43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd**. [Первый успешный CI](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46519157429), artifact15426426668. Digest внешнего GitHub ZIP: `2ddfd11ad98a414c1f3197658f6ef65ab65f71009869d58b9f5d596f2eb82c34`. Скачанные байты, внутренний ZIP,56 Git blobs и все RELEASE-SHA256SUMS независимо сверены. Старый timezone-dependent архив и однобайтовое повреждение корректно отвергнуты.
+Additional negative checks rejected stale project revisions and conflicting task/workflow idempotency payloads. Two simultaneous checkpoint writes with expected revision1 produced exactly one revision2 and one conflict. Memory revisions1/2/3 preserve the original goal, rules, main SHA and history. No arbitrary commands or new executor capability were added.
 
-## Текущие backup, data domain и remote restore
+For github_commit_status, `pending/0` is the correct read result independently returned by the GitHub legacy combined-status API. It is not treated as CI success. GitHub Actions status was checked separately through github_workflow_status and the real qualification DAG.
 
-[Workflow46521305414](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46521305414), квалификационный SHA `ac88758e6c4410aa6bc7bc27329685a5d9f07567` (не production SHA).
+Source JSON Schemas for26 tools pass standard JSON Schema validation; names are unique. All26 registered top-level property sets and required parameter names match the exact production source. [Source reference](MCP-SOURCE-REFERENCE.json) and [registered Codex declarations](CODEX-REGISTERED-CONTRACTS.json) are explicitly distinguished. The TypeScript declarations do not expose every regex/range, and the source reference is **not** an authenticated wire tools/list capture.
 
-- Producer job142210495204; artifact15427591962; digest `9267b6c2bc3e56ce68a7937ec99d2d9c6769a0818154c8d4cb6c995302712090`.
-- Отдельный verifier job142210877509; artifact15427292528; digest `cf2a143c3a3c402847b85313a8b5c6123900adf9d3fd94d6e5fca8738b91fc8f`.
-- Сохранённая изолированная D1 `a8664ce5-d87d-4520-8706-6d3c167831a2`, имя `execution-guard-backup-46521305414-a1`.
-- Native Export173649 bytes; SQL SHA256 `8999f6c67448228fa853032afcae5f6abb65390b4d1654ec3769cbfc06cb8682`.
-- Snapshot SHA256 `7e9e79e7a3eb1449aed6b6f5163c298cce6a1bbb2cf491d58529c17ce09bab1e`; schema `87d18e86ab47f0ecf47e21290d75acc03a72cd733c0d60d085dc06073de7b405`.
--8 таблиц,85 строк,852 значения: TEXT538, INTEGER194, NULL120; BLOB0, NUL TEXT0, неподдерживаемых REAL нет.
+The observed six-tool issue was at the client catalog boundary: the same app, endpoint, OAuth connection, package1.0.0 and PluginRelease_e527bf58630881919c67d506d09fd604 now expose and execute26 without a Worker deployment or app recreation. An internal OpenAI cache/publication mechanism and a numerical subscription limit were not established.
 
-Независимый job заново прочитал исходную и восстановленную D1, сравнил схему, полные типизированные строки, порядок workflow steps, domain, quick_check и foreign keys, проверил repository/workflow/run/job/SHA/artifact identity, время и digest оригинального producer artifact. Deployment остался прежним. JSON producer сам по себе оставлен PARTIAL до отдельного verifier PASS. Оригинальные artifacts скачаны и перепроверены вне producer job. Production SQL и OAuth records не публиковались.
+**Raw authenticated initialize/tools/list remains UNVERIFIED.** The current integration exposes named tool methods, not raw protocol or OAuth lifecycle controls. No bearer token was extracted to work around that boundary. Existing Codex registration/execution is PASS; ordinary ChatGPT new/old conversations, a new Codex conversation and post-reauthorization availability remain unobserved. ChatGPT Work execution was not available. Execution Guard GitHub reports heavy_executor NOT_CONNECTED; Codex and GitHub Actions supplied the authorized engineering execution. Sites and Execution Bridge were not repurposed as an authorization bypass.
 
-До этого отдельно прошли текущий экспорт всех8 таблиц и локальное восстановление ([workflow46519980277](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46519980277)). Локальная SQLite не выдавалась за remote D1. Один read-only запрос получил HTTP500/code7500; job остановился и успешно прошёл отдельную повторную проверку. Потери данных и критической ошибки production не обнаружено.
+## Independent evidence provenance
 
-Старый pre-cutover backup `ed5f33a8…` повторно прочитан и совпал с исходным fingerprint. Все прежние production backups сохранены. Для нового восстановления требовался слот: по отдельному разрешению владельца удалена только синтетическая SOURCE D1 `3e05216a…`,11 тестовых строк. Её идентичная квалифицированная копия `b26f316a…` сохранена и проверена после удаления. Новые платные ресурсы и токены не создавались.
+[Workflow46525534098](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46525534098), job142225418042, qualifier SHA9578636ac21342a743b8f387183a14e6584f3019. Artifact15428898645: SHA256 `de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb`.
 
-Это доказательство конкретного снимка, а не тождества всех будущих состояний. Финальные инженерные checkpoints записываются уже после завершённой проверки. Все последующие backup/release операции должны вновь проверять фактические storage classes и полноту. Универсальная поддержка SQLite REAL остаётся **UNQUALIFIED**; FAIL CLOSED сохранён.
+A separate GitHub Actions job used the existing read-only Cloudflare API credential to verify the live Worker version/tag/main SHA, deployment/traffic, D1/KV resource bindings, actual project history/rules, persisted completed-step hashes, retry/cancel audit events, one workflow per idempotency key and checkpoint revision2. The original seven-step production workflow was independently finalized with7/7 verified results. The downloaded original artifact digest and ZIP integrity matched.
 
-## MCP, OAuth и межчатовая память
+[Independent readback](CP58-INDEPENDENT-READBACK.json) corroborates stored effects of actual MCP calls. It is **not** a signed OAuth/MCP transport transcript or proof that an arbitrary self-generated JSON is authentic. The [client observations](CP58-CLIENT-OBSERVATIONS.json) are labelled as observed connector responses. The read-only adapter sends real SELECTs to D1; existing-schema CREATE IF NOT EXISTS helper calls are suppressed, so no DDL qualification is inferred and no migration is performed.
 
-[Полный поимённый inventory26 инструментов](MCP-INVENTORY.md) разделяет Preview, production, Codex, ordinary ChatGPT и Work. Preview26/26 live — подтверждённый исторический результат точного кандидата; production6/6 positive через текущий connector и26/26 unauthorized denials — отдельные доказательства. Позитивные production вызовы остальных20, live authenticated tools/list и клиентская доступность26 ещё не подтверждены.
+## Production OAuth lifecycle — PARTIAL
 
-Приложение сохранено: тот же endpoint/OAuth/App ID, package1.0.0. Доступного API Update tools нет; chatgpt.com исключён действующей сетевой политикой среды. Сетевые ограничения и Developer Mode не обходились. Владелец получил точную инструкцию Update tools; подтверждения результата пока нет.
+|Check|Production live status|
+|---|---|
+|Working authenticated owner grant|PASS|
+|Owner identity and eg:read/eg:write|PASS|
+|Fresh initial authorization / PKCE / state|UNVERIFIED|
+|Actual access expiration|UNVERIFIED|
+|Refresh and rotation|UNVERIFIED|
+|Separate reauthorization and isolated revocation|UNVERIFIED|
+|Expired/revoked credential rejection and real replay|UNVERIFIED|
+|Data persistence after fresh reconnect|UNVERIFIED|
 
-Из ordinary ChatGPT восстановлен fixture `eg-cross-chat-qualification-060` revision3 и задача `59093209…` с исходным digest `25551f89c9ba17e33d6d29979b18e7b3b163269a2279208dab7e3d2af1696bec`. В независимом Codex продолжена запись до revision4, повторно прочитана, исходная задача не отправлялась заново. Это PASS для checkpoint/legacy-task continuity и **PARTIAL** для полного критерия V: межчатовые Project Memory и DAG пока недоступны через6-tool client.
+The earlier live Preview receipt b14f54b8… remains historical evidence of its own SHA/version and environment. It was not transferred to production lifecycle PASS. Active owner authorization was not revoked. No token, password or secret value is present in reports or checkpoints. A supported isolated test grant/client is needed to exercise lifecycle without breaking the working connection; the26 named tool APIs do not provide that control.
 
-Fresh production PKCE/authorization/refresh/rotation/revocation lifecycle не подменялся Preview или эмуляцией. Существующий production grant проверен. Второго реального владельца нет; моделируемая изоляция не объявлена live cross-owner PASS.
+## Owner isolation — BLOCKED
 
-## Проверки и сохранение FEATURE FREEZE
+No second independently authorized real account/session was supplied. The production authorizer verifies the single configured GitHub owner and privateFetch rejects every other principal before MCP methods. This boundary was not weakened to obtain a test result.
 
-Production source/main и Preview не менялись, redeploy/merge не повторялись. Квалификационные исправления находятся в `qualification/eg060-production`. Существующие171 engineering tests и581 workerd checks применимы к неизменившемуся production tree; не запускались повторно без причины. Для затронутых backup/type guards прошли109/109 существующих проверок и10 отрицательных provenance cases. Default audit-branch guard сохранён; новая фиксированная квалификационная ветка принимается только при проверенном workflow/run/SHA/artifact identity.
+A real participant must authorize independently in an approved isolated test contour. A live non-owner denial could verify the owner-only boundary, but is not equivalent to two authenticated owners exercising Projects/Tasks/Workflows/Memory/History/Evidence/Scheduler/Recovery isolation. Synthetic identities in existing isolated tests do not close N. No credentials should be sent through chat.
 
-[Полная сравнительная матрица23 критериев](ACCEPTANCE.md), [машинные доказательства](evidence.json), [backup producer](operational-backup.json), [независимый verifier](operational-verification.json). Структурный валидатор и Execution Guard Lab не выдаются за независимую проверку внешних фактов.
+## Cross-chat continuity and recovery
 
-## Rollback и решение о готовности
+The new project saves the original goal, restrictions, decisions, idempotency key and workflow reference. Four completed first-attempt steps and their hashes are persisted. The remaining collect/verify/save steps are PAUSED, not lost or automatically repeated. The separate ordinary ChatGPT session was asked to project_resume, recover history/rules, resume this same DAG and save `eg-qualification-cp58-chat2`. No such receipt has arrived. It was not simulated by a second call in this Codex session.
 
-Rollback не выполнялся: критического дефекта runtime не выявлено. Предыдущий Worker `5e92da5d-3426-469c-9f17-2540e0eae72d`, deployment `7f54edfb-19bd-4020-9b61-84f9eab40daf` сохранены. Старые таблицы/данные прошли проверку после аддитивной миграции и переключения; controller содержит возврат предыдущего Worker при критической ошибке. D1 не откатывалась и не перезаписывалась; нельзя восстанавливать старую копию поверх новых записей.
+The previous ordinary ChatGPT→Codex checkpoint/task continuation remains PASS within its bounded scope. Full Project Memory/DAG cross-chat continuation is PARTIAL until the independent session acts. Next operation: resume existing ecc5cbc2… from another supported chat, not workflow_create or task resubmission.
 
-**Решение:** сохранять работающий production0.6.0 и FEATURE FREEZE. Полную эксплуатационную готовность и публичный GitHub Release пока не подтверждать. Незакрыты H/I/J/N/O/V/W: production OAuth lifecycle,26-client registration/execution, второй реальный владелец и полное межчатовое Project Memory/DAG продолжение. Cloudflare Git build10000/9109 остаётся ограничением неиспользуемого пути; официальный Wrangler route реально выполнил выпуск. После нового remote restore снова заняты10 бесплатных слотов: для следующего нового восстановления потребуется свободный слот либо отдельно согласованная политика хранения; старые backups автоматически не удаляются.
+|Recovery dimension|Evidence and scope|
+|---|---|
+|Bounded server work without client advancement|Real Cron SHA task succeeded first attempt while no client scheduler tick was used; replay key deduplicates|
+|Retry/cancel and expected failure|Real production control DAG failed once, retried within budget, cancelled at attempts1|
+|Concurrent checkpoint modification|One accepted write/one conflict; independently corroborated stored revision2|
+|Lease expiry, stale executor,429/503,timeout/backoff,dependency failure|Existing14/14 isolated remote Preview engine cases retain applicability; synthetic identity and injected upstream responses explicitly scoped|
+|Forced current ChatGPT/Codex limit exhaustion, WebSocket loss, live MCP service outage|Not induced or observed as new fault tests; no simulated response is presented as an actual platform outage|
 
-## Итоговые checkpoints
+Server autonomy remains limited to implemented bounded health/SHA/public GitHub operations and the fixed qualification pipeline. It is not autonomous arbitrary ChatGPT task execution.
 
-Основной `execution-guard-0-6-0`: **revision57**. Дополнительный `execution-guard-0-6-0-codex`: **revision13**. Оба сохранены с optimistic locking и повторно прочитаны: строки value совпали точно. Основной checkpoint ссылается на дополнительный13. [Метаданные повторного чтения](checkpoint-readback.json). Предыдущие56/12 явно обозначены как исторические; архивный FAIL и quota-blocked backup в них заменены подтверждёнными результатами этого выполнения.
+## Preserved source, backup and rollback evidence
+
+The verified production source archive remains SHA256 `43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd`,56 files, UTC timestamps. Production main/runtime files were unchanged. Historical171 engineering tests and581 workerd checks were not repeated. New verification concerned newly available live methods and their source/registered contracts.
+
+The retained eight-table backup/remote restore [workflow46521305414](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46521305414) remains valid for its documented snapshot:85 rows/852 values, source snapshot `7e9e79e7a3eb1449aed6b6f5163c298cce6a1bbb2cf491d58529c17ce09bab1e`, SQL SHA256 `8999f6c67448228fa853032afcae5f6abb65390b4d1654ec3769cbfc06cb8682`, restore `a8664ce5-d87d-4520-8706-6d3c167831a2`. It does not automatically include subsequent CP58 test writes. No costly backup was repeated while other mandatory release gates remain open. A future release needs fresh snapshot verification and a free restore slot; all10 free D1 slots are occupied and existing copies must be preserved.
+
+No existing D1/R2 resource or backup was deleted, no new paid resource or credential was created, and no deployment/merge/migration was repeated in CP58. Universal REAL remains UNQUALIFIED; FAIL CLOSED is unchanged. No critical runtime defect or reason for rollback was found. Previous Worker5e92da5d… and deployment7f54edfb… remain the documented rollback targets; Worker rollback does not roll back D1.
+
+## Decision and external blockers
+
+[Full comparative23-criterion matrix](ACCEPTANCE.md): O closes PARTIAL→PASS; J/W improve BLOCKED→PARTIAL; N is BLOCKED awaiting an independently authorized real participant. H/I/J/N/V/W prevent full acceptance. The historical pre-cutover22/22 preflight does not close these current obligations.
+
+**NO GO for full operational acceptance and public GitHub Release.** Keep healthy production0.6.0,100% traffic and FEATURE FREEZE. Remaining external requirements are a supported raw authenticated discovery capture/isolated OAuth test grant, an independently authorized real account test and an actual separate chat continuation. The cloud network policy still excludes chatgpt.com; it was not bypassed. The ordinary-chat and second-account questions remain pending. Do not recreate the app, reduce authorization or claim FULL PASS to bypass these gaps.

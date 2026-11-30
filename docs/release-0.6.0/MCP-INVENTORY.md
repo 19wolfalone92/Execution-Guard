@@ -1,50 +1,55 @@
-# MCP inventory and execution qualification
+# MCP inventory — actual CP58 qualification
 
-Endpoint unchanged: `https://execution-guard.19wolf-alone92.workers.dev/mcp-private`.
-Production0.6.0, Worker Version`d22e328d-1dea-41e2-ae6b-bb1f9f671ece`.
+Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAuth, package1.0.0 and PluginRelease_e527bf58630881919c67d506d09fd604. Production main75047104…, Worker d22e328d…, traffic100%.
 
-The26-name inventory comes from the exact source and independently verified live Preview receipt `eg-qualification-browser-b14f54b8-facf-411c-94d2-16d3a4ba06ec-p`. Authenticated production `initialize`/`tools/list` has not been captured. This file does not claim26 production positive calls.
+**26 tools registered in this existing Codex session;26 real positive calls checked.** This does not claim a captured authenticated tools/list response or ordinary ChatGPT/Work availability.
 
-|Tool|Live Preview positive and schema|Production positive through Codex connector|Production unauthenticated call|Exposed in this Codex session|
-|---|---|---|---|---|
-|task_submit|PASS|PASS|401 / PASS|YES|
-|task_status|PASS|PASS|401 / PASS|YES|
-|task_cancel|PASS|PASS|401 / PASS|YES|
-|whoami|PASS|PASS|401 / PASS|YES|
-|checkpoint_get|PASS|PASS|401 / PASS|YES|
-|checkpoint_put|PASS|PASS|401 / PASS|YES|
-|project_create|PASS|UNVERIFIED|401 / PASS|NO|
-|project_get|PASS|UNVERIFIED|401 / PASS|NO|
-|project_update|PASS|UNVERIFIED|401 / PASS|NO|
-|project_history|PASS|UNVERIFIED|401 / PASS|NO|
-|project_resume|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_create|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_start|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_status|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_pause|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_resume|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_cancel|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_retry|PASS|UNVERIFIED|401 / PASS|NO|
-|workflow_dependencies_get|PASS|UNVERIFIED|401 / PASS|NO|
-|task_evidence_get|PASS|UNVERIFIED|401 / PASS|NO|
-|github_repository_status|PASS|UNVERIFIED|401 / PASS|NO|
-|github_commit_status|PASS|UNVERIFIED|401 / PASS|NO|
-|github_workflow_status|PASS|UNVERIFIED|401 / PASS|NO|
-|execution_audit|PASS|UNVERIFIED|401 / PASS|NO|
-|execution_finalize|PASS|UNVERIFIED|401 / PASS|NO|
-|system_health|PASS|UNVERIFIED|401 / PASS|NO|
+|Tool|Current Codex available|Real production call|Checked result|
+|---|---|---|---|
+|task_submit|YES|PASS|Created bounded diagnostic task; later SHA task completed via Cron|
+|task_status|YES|PASS|Returned persisted cancelled task and succeeded SHA result with expected digest|
+|task_cancel|YES|PASS|Queued task6209f4c7 cancelled_now=true, attempts0|
+|whoami|YES|PASS|authenticated=true, owner_verified=true, scopes eg:read/eg:write|
+|checkpoint_get|YES|PASS|Dedicated checkpoint found with saved value/revision|
+|checkpoint_put|YES|PASS|Saved revisions1/2; concurrent expected1 produced exactly one save and one conflict|
+|project_create|YES|PASS|Dedicated structured project created at revision1|
+|project_get|YES|PASS|Goal/rules/main SHA preserved|
+|project_update|YES|PASS|Expected revision1 saved2, stale1 rejected|
+|project_history|YES|PASS|Revisions1/2/3 retained with FAIL CLOSED rules|
+|project_resume|YES|PASS|found=true, resume_ready=true, reconcile_required=true|
+|workflow_create|YES|PASS|Seven-step DAG and bounded control created; same key deduplicates; changed definition rejected|
+|workflow_start|YES|PASS|CREATED→QUEUED|
+|workflow_status|YES|PASS|Persisted PAUSED/FAILED/CANCELLED states and result evidence read|
+|workflow_pause|YES|PASS|Control paused; main paused after4 successful first-attempt steps|
+|workflow_resume|YES|PASS|Control PAUSED→QUEUED with audit event|
+|workflow_cancel|YES|PASS|Retried control→CANCELLED, attempt count remains1|
+|workflow_retry|YES|PASS|Expected failed SHA step attempts1/max2→RETRYING/QUEUED|
+|workflow_dependencies_get|YES|PASS|Seven-node graph and dependency edges match persisted definition|
+|task_evidence_get|YES|PASS|Existing production save step SUCCEEDED with verified evidence and digest|
+|github_repository_status|YES|PASS|Verified repository id1471469300/full_name|
+|github_commit_status|YES|PASS|Valid read returned pending/0 statuses, independently matched GitHub API; not CI success evidence|
+|github_workflow_status|YES|PASS|Run46521305414 completed/success with correct run id/SHA|
+|execution_audit|YES|PASS|Observed project/workflow start/pause/resume/retry/cancel events|
+|execution_finalize|YES|PASS|Existing production workflow3d6ba142 independently verified7/7 through real MCP|
+|system_health|YES|PASS|online/database online/persistence_probe verified|
 
-Production negative evidence: [Actions46362716880](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46362716880). Real Codex calls verified owner/read-write scopes, queued Cron task execution, SHA256, cancellation, task deduplication, concurrent idempotency, checkpoint readback and concurrent CAS. Invalid project was rejected by connector schema; it is not counted as a server-side malformed-argument test for all26 tools.
+## Discovery, registration, availability, execution
 
-|Environment|Registration/availability|Execution|
+|Layer/environment|Result|Limit|
 |---|---|---|
-|Preview MCP server|26 definitions verified with live owner OAuth|26/26 PASS in receipt|
-|Production MCP server|Same qualified runtime tree; authenticated live catalog UNVERIFIED|6/6 real connector calls; other20 UNVERIFIED;26 unauthorized requests rejected|
-|Existing ChatGPT app registration|Update tools pending; app and OAuth retained|Full26 UNVERIFIED|
-|This Codex session|6 exposed tools|6/6 PASS|
-|Ordinary ChatGPT|UNVERIFIED after release|UNVERIFIED|
-|ChatGPT Work|Unavailable for this acceptance|UNVERIFIED|
+|Server raw authenticated initialize/tools/list|UNVERIFIED|Named tool API does not expose raw protocol calls or an isolated OAuth test grant|
+|Exact source reference|26 valid JSON Schemas|MCP-SOURCE-REFERENCE.json is explicitly source-only, not a live response|
+|Current registered Codex contracts|26, unique, all root property/required sets match source|TypeScript declarations do not expose every regex/range; full wire-schema parity not claimed|
+|This previously existing Codex conversation|26 available /26 positive calls|Actual live client results, not just registration|
+|Ordinary ChatGPT previously existing conversation|Current state UNVERIFIED|Historical6-tool baseline does not establish state after update|
+|New ordinary ChatGPT conversation|UNVERIFIED|Independent chat2 receipt not yet supplied|
+|New Codex conversation / after reauthorization|UNVERIFIED|No separate live session/grant test observed|
+|ChatGPT Work|UNVERIFIED|No Work execution session available in this qualification|
 
-Owner action: ChatGPT settings → apps → existing **Execution Guard pro** → **Update tools**, retaining endpoint and OAuth. The cloud browser cannot access chatgpt.com (`Domain forbidden`); no restriction was bypassed. After the update, verify actual catalog and every positive call in a supported session. Do not infer client execution from server declaration.
+The observed six-tool problem was at the client catalog boundary: server source/Preview already had26, and now the same app/package/Worker exposes and executes26 without deployment or app recreation. An internal OpenAI cache/publication mechanism and a numerical subscription cap were not established.
 
-Возобновлённая проверка: существующее приложение остаётся1.0.0, текущий release `PluginRelease_e527bf58630881919c67d506d09fd604`; API tools refresh не найден. В ordinary ChatGPT (checkpoint56) и текущем Codex —6 инструментов. Update tools запрошен у владельца; результат обновления пока не получен.
+`github_commit_status` is a successful read of the legacy combined-status endpoint. `pending/0` matches the independent GitHub response; it is not evidence that Actions failed or passed. Actions status was read separately through github_workflow_status and the qualification DAG.
+
+[Independent CF record corroboration](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46525534098), job142225418042, artifact15428898645, digest de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb. This verifies actual stored effects and result hashes but is not a signed OAuth/MCP transport transcript. Client observation ledger is labelled accordingly.
+
+No duplicate app, broader scopes, token extraction, or authorization relaxation was used. Repeating Update tools is not currently necessary for this Codex session. Remaining actions concern raw authenticated discovery, other supported chat sessions and an isolated fresh OAuth lifecycle test.

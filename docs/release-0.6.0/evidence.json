@@ -396,12 +396,15 @@
     "artifact_digest": "2ddfd11ad98a414c1f3197658f6ef65ab65f71009869d58b9f5d596f2eb82c34"
   },
   "limits": [
-    "Universal SQLite REAL remains unqualified; exact typed backup fails closed on unsupported values.",
-    "Only six tools currently exposed by the Codex connector. Production positive execution of the other 20 and live authenticated tools/list remain unverified.",
-    "Production fresh OAuth PKCE/refresh/rotation unverified; Preview live receipt and production existing grant are distinct evidence.",
-    "Second real owner isolation and two independent chat continuation unverified.",
-    "Cloudflare Git build 10000/9109 remains unresolved; the official Wrangler route succeeded.",
-    "Public GitHub Release deferred until mandatory operational acceptance closes."
+    "Production real26-tool calls PASS; raw authenticated discovery not captured.",
+    "Current Codex26; ordinary ChatGPT new/old and after reauthorization unverified.",
+    "Fresh isolated production OAuth lifecycle unverified; working owner grant preserved.",
+    "Second real account/session not supplied; owner-only boundary not weakened.",
+    "Independent chat2 Project Memory/DAG continuation pending; paused4/7 preserved.",
+    "Real OpenAI exhaustion/WebSocket/MCP-service outage not induced. Existing Preview fault cases are scoped synthetic injection.",
+    "Universal REAL unqualified; FAIL CLOSED unchanged.",
+    "No public GitHub Release until required gates close; no additional deployment/merge/migration.",
+    "All10 free D1 slots occupied; current retained backup covers its documented snapshot, not later test writes."
   ],
   "cleanup": {
     "deleted_database": "0488c09a-f2e7-4205-b7fc-f769d84b2036",
@@ -503,10 +506,10 @@
     {
       "id": "J",
       "requirement": "26 доступных инструментов ChatGPT",
-      "status": "BLOCKED",
-      "environment": "Codex / ChatGPT connector",
-      "test_and_limit": "Ordinary ChatGPT baseline and current Codex expose6 tools. Existing app remains1.0.0; Update tools pending; no app recreation or permission weakening.",
-      "evidence": "live tool inventory;6 real production calls",
+      "status": "PARTIAL",
+      "environment": "Existing Codex / ordinary ChatGPT pending",
+      "test_and_limit": "Current existing Codex session exposes26/26, all invoked. Ordinary ChatGPT new/old chats and after reauthorization not observed; separate chat receipt not received.",
+      "evidence": "CODEX-REGISTERED-CONTRACTS.json; CP58-CLIENT-OBSERVATIONS.json",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
@@ -525,7 +528,7 @@
       "requirement": "Recovery Engine",
       "status": "PASS",
       "environment": "Isolated remote Preview",
-      "test_and_limit": "14/14 Recovery Engine scenarios; production dangerous fault injection intentionally excluded.",
+      "test_and_limit": "Existing14/14 isolated remote Preview engine cases retain applicability. Synthetic identities and injected external429/503/timeout responses are not live production outages or actual OpenAI limit/WebSocket failures.",
       "evidence": "46234384005",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
@@ -543,20 +546,20 @@
     {
       "id": "N",
       "requirement": "Изоляция двух реальных владельцев",
-      "status": "UNVERIFIED",
-      "environment": "Two real owners",
-      "test_and_limit": "Second real owner unavailable; workerd simulations do not prove live cross-owner isolation.",
-      "evidence": "46234384079",
+      "status": "BLOCKED",
+      "environment": "Live independently authorized second account",
+      "test_and_limit": "No second authorized real account/session supplied. Production is strictly owner-only; no synthetic identity or configuration weakening counts as live owner isolation.",
+      "evidence": "security.mjs:isOwner;gateway.mjs:lookupGithubOwner; external participant pending",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
     {
       "id": "O",
       "requirement": "Реальное выполнение всех MCP tools",
-      "status": "PARTIAL",
-      "environment": "Preview / Production MCP",
-      "test_and_limit": "Preview26/26 live; production6/6 positive through connector and26/26 unauthenticated requests denied. Other20 positive calls and authenticated tools/list unverified.",
-      "evidence": "b14f54b8;46362716880;Codex calls",
+      "status": "PASS",
+      "environment": "Production MCP, dedicated logical test project",
+      "test_and_limit": "Real positive calls of all26 named tools checked. Stored mutations/evidence corroborated independently. github_commit_status pending/0 correctly matches independent GitHub API; not CI success evidence.",
+      "evidence": "CP58-CLIENT-OBSERVATIONS.json;46525534098/142225418042",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
@@ -624,28 +627,28 @@
       "id": "V",
       "requirement": "Межчатовое продолжение",
       "status": "PARTIAL",
-      "environment": "ordinary ChatGPT → Codex",
-      "test_and_limit": "Real checkpoint continuation3→4 and original completed task recovered without resubmission. Cross-chat project_resume and DAG continuation remain UNVERIFIED; not replaced by two calls in one session.",
-      "evidence": "eg-cross-chat-qualification-060 r4;59093209-9b4a-4a86-9816-7179941faa5b",
+      "environment": "Codex → independent ordinary chat pending",
+      "test_and_limit": "Project rules/history1/2/3 persisted. New real MCP DAG ecc5cbc2 is PAUSED after4 first-attempt successful steps; remaining3 preserved for independent chat resume. No chat2 receipt yet.",
+      "evidence": "eg-qualification-cp58-20261201 r3;ecc5cbc2;46525534098",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     },
     {
       "id": "W",
       "requirement": "Регистрация 26 через Update tools",
-      "status": "BLOCKED",
-      "environment": "ChatGPT app UI",
-      "test_and_limit": "Existing app Update tools still requires owner UI action. No API refresh operation available; chatgpt.com remains excluded by current network policy.",
-      "evidence": "UI Domain forbidden; current6-tool catalog",
+      "status": "PARTIAL",
+      "environment": "Existing app/Codex current registry",
+      "test_and_limit": "Registration26 and all26 root parameter/required sets match source. Same app/endpoint/OAuth/package1.0.0 retained. Authenticated raw tools/list and full wire schema/client parity not captured.",
+      "evidence": "CODEX-REGISTERED-CONTRACTS.json;MCP-SOURCE-REFERENCE.json",
       "sha": "750471047faae58a8874de7915d7bc11819165de",
       "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
     }
   ],
   "matrix_counts": {
-    "PASS": 16,
-    "PARTIAL": 4,
-    "BLOCKED": 2,
-    "UNVERIFIED": 1
+    "PASS": 17,
+    "PARTIAL": 5,
+    "BLOCKED": 1,
+    "UNVERIFIED": 0
   },
   "resumed_from": {
     "main_checkpoint": 56,
@@ -777,5 +780,148 @@
     "artifact_origin_negative_tests": "10 negative scenarios rejected; approved branch accepted; original default preserved",
     "archive_negative_checks": "Timestamp-dependent archive and one-byte corruption rejected",
     "production_source_changed": false
+  },
+  "cp57_baseline": {
+    "counts": {
+      "PASS": 16,
+      "PARTIAL": 4,
+      "BLOCKED": 2,
+      "UNVERIFIED": 1
+    },
+    "statuses": {
+      "A": "PASS",
+      "B": "PASS",
+      "C": "PASS",
+      "D": "PASS",
+      "E": "PASS",
+      "F": "PASS",
+      "G": "PASS",
+      "H": "PARTIAL",
+      "I": "PARTIAL",
+      "J": "BLOCKED",
+      "K": "PASS",
+      "L": "PASS",
+      "M": "PASS",
+      "N": "UNVERIFIED",
+      "O": "PARTIAL",
+      "P": "PASS",
+      "Q": "PASS",
+      "R": "PASS",
+      "S": "PASS",
+      "T": "PASS",
+      "U": "PASS",
+      "V": "PARTIAL",
+      "W": "BLOCKED"
+    }
+  },
+  "cp58_current": {
+    "scope": "Production real MCP calls from existing Codex session; raw discovery and other clients remain separately unverified",
+    "client_observations": {
+      "scope": "Actual authenticated Codex connector calls observed in this session. This JSON is an observation ledger, not a signed OAuth/MCP transport receipt.",
+      "client_count": 26,
+      "server_source_reference_count": 26,
+      "root_contracts_match": 26,
+      "positive_call_count": 26,
+      "tools_list": {
+        "authenticated_raw_response": "UNVERIFIED",
+        "reason": "The exposed26 named tool APIs do not expose raw initialize/tools/list or OAuth protocol control."
+      },
+      "project": "eg-qualification-cp58-20261201",
+      "main_workflow": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+      "control_workflow": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+      "positive_conditions": {
+        "task_submit": "Created bounded diagnostic task; later SHA task completed via Cron",
+        "task_status": "Returned persisted cancelled task and succeeded SHA result with expected digest",
+        "task_cancel": "Queued task6209f4c7 cancelled_now=true, attempts0",
+        "whoami": "authenticated=true, owner_verified=true, scopes eg:read/eg:write",
+        "checkpoint_get": "Dedicated checkpoint found with saved value/revision",
+        "checkpoint_put": "Saved revisions1/2; concurrent expected1 produced exactly one save and one conflict",
+        "project_create": "Dedicated structured project created at revision1",
+        "project_get": "Goal/rules/main SHA preserved",
+        "project_update": "Expected revision1 saved2, stale1 rejected",
+        "project_history": "Revisions1/2/3 retained with FAIL CLOSED rules",
+        "project_resume": "found=true, resume_ready=true, reconcile_required=true",
+        "workflow_create": "Seven-step DAG and bounded control created; same key deduplicates; changed definition rejected",
+        "workflow_start": "CREATED→QUEUED",
+        "workflow_status": "Persisted PAUSED/FAILED/CANCELLED states and result evidence read",
+        "workflow_pause": "Control paused; main paused after4 successful first-attempt steps",
+        "workflow_resume": "Control PAUSED→QUEUED with audit event",
+        "workflow_cancel": "Retried control→CANCELLED, attempt count remains1",
+        "workflow_retry": "Expected failed SHA step attempts1/max2→RETRYING/QUEUED",
+        "workflow_dependencies_get": "Seven-node graph and dependency edges match persisted definition",
+        "task_evidence_get": "Existing production save step SUCCEEDED with verified evidence and digest",
+        "github_repository_status": "Verified repository id1471469300/full_name",
+        "github_commit_status": "Valid read returned pending/0 statuses, independently matched GitHub API; not CI success evidence",
+        "github_workflow_status": "Run46521305414 completed/success with correct run id/SHA",
+        "execution_audit": "Observed project/workflow start/pause/resume/retry/cancel events",
+        "execution_finalize": "Existing production workflow3d6ba142 independently verified7/7 through real MCP",
+        "system_health": "online/database online/persistence_probe verified"
+      },
+      "independent_readback": {
+        "run": 46525534098,
+        "job": 142225418042,
+        "artifact": 15428898645,
+        "digest": "de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb",
+        "scope": "Independent CF binding/version and stored synthetic record/evidence corroboration; not raw MCP traffic capture"
+      },
+      "concurrency": [
+        {
+          "status": "fulfilled",
+          "result": "{\"status\":\"saved\",\"project\":\"eg-qualification-cp58-20261201\",\"revision\":2,\"updated_at\":\"2026-11-30T22:13:57.149Z\"}"
+        },
+        {
+          "status": "fulfilled",
+          "result": "{\"status\":\"conflict\",\"project\":\"eg-qualification-cp58-20261201\"}"
+        }
+      ],
+      "negative_results": [
+        "Stale project revision rejected",
+        "Changed workflow idempotency definition rejected",
+        "Changed diagnostic task payload under same key rejected"
+      ],
+      "autonomous_task": {
+        "id": "ae4d2718-05dd-40c8-a534-c2183e8984c0",
+        "expected_sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5",
+        "result": {
+          "found": true,
+          "task_id": "ae4d2718-05dd-40c8-a534-c2183e8984c0",
+          "project": "eg-qualification-cp58-20261201",
+          "kind": "sha256_verify",
+          "state": "succeeded",
+          "attempts": 1,
+          "created_at": 1796077205633,
+          "updated_at": 1796077209769,
+          "result": {
+            "verified": true,
+            "sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5",
+            "expected_sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5"
+          },
+          "error_code": null
+        },
+        "deduplicated": true,
+        "scope": "Cron without client advancement. Does not reproduce forced OpenAI limit/WebSocket failure."
+      },
+      "current_app": {
+        "id": "asdk_app_6b06b104ebcc8191b6ce27689d76a701",
+        "package_version": "1.0.0",
+        "release": "PluginRelease_e527bf58630881919c67d506d09fd604",
+        "recreated": false
+      },
+      "limitations": [
+        "Raw authenticated initialize/tools/list not captured",
+        "Normal ChatGPT new/old session and after reauthorization not observed in this session",
+        "Fresh production OAuth lifecycle not exercised; active grant preserved",
+        "No second authorized real account supplied",
+        "Independent chat2 receipt absent; main DAG remains PAUSED4/7"
+      ]
+    },
+    "independent_readback": {
+      "run": 46525534098,
+      "job": 142225418042,
+      "artifact": 15428898645,
+      "digest": "de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb"
+    },
+    "public_release": "HOLD",
+    "decision": "NO GO for full operational acceptance"
   }
 }
