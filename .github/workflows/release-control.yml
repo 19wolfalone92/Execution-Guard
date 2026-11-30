@@ -2,7 +2,7 @@ name: Controlled production release 0.6.0
 on:
   push:
     branches: [release/eg060-controlled]
-    paths: ['qualification/release-control.mjs', 'qualification/release-preflight-control.mjs', '.github/workflows/release-control.yml']
+    paths: ['qualification/release-control.mjs', 'qualification/cleanup-test-d1.mjs', 'qualification/release-preflight-control.mjs', '.github/workflows/release-control.yml']
 permissions:
   contents: read
   actions: read
@@ -21,6 +21,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+      - name: Clean only abandoned synthetic fixture if free quota is full
+        run: node qualification/cleanup-test-d1.mjs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
       - name: Verify current release conditions
         run: node qualification/release-preflight-control.mjs
         env:

@@ -132,7 +132,7 @@ try{
   assert.equal(local.stdout.trim(),head.tree.sha,"qualified tree differs");
   const changed=spawnSync("git",["diff","--name-only",candidate,"HEAD"],{encoding:"utf8"});
   assert.equal(changed.status,0);
-  assert.deepEqual(changed.stdout.trim().split("\n").sort(),[".github/workflows/release-control.yml","qualification/release-control.mjs","qualification/release-preflight-control.mjs"],"unexpected build changes");
+  assert.deepEqual(changed.stdout.trim().split("\n").sort(),[".github/workflows/release-control.yml","qualification/cleanup-test-d1.mjs","qualification/release-control.mjs","qualification/release-preflight-control.mjs"],"unexpected build changes");
   out.tree=head.tree.sha;out.gate={run:gate.id,attempt:gate.run_attempt,job:gateJob.id};
   stage="upload_version";
   temp=await mkdtemp(join(tmpdir(),"eg-release-"));
