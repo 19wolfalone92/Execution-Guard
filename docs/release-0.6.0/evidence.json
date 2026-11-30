@@ -1,0 +1,642 @@
+{
+  "status": "PRODUCTION RELEASED — QUALIFICATION PARTIAL",
+  "repo": "19wolfalone92/Execution-Guard",
+  "candidate": "c248e177613b75111f10d32d67cf309406160ca1",
+  "main": "750471047faae58a8874de7915d7bc11819165de",
+  "tree": "ac3e3487b7a49bcae06e15e91a03965777a63917",
+  "pr": {
+    "number": 5,
+    "merged": true,
+    "merged_at": "2026-11-30T05:39:22Z"
+  },
+  "production": {
+    "version": "0.6.0",
+    "version_id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+    "deployment": [
+      {
+        "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
+        "versions": [
+          {
+            "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+            "percentage": 100
+          }
+        ]
+      }
+    ],
+    "smoke": {
+      "version": "0.6.0",
+      "database": "online",
+      "oauth": "verified",
+      "unauthorized": 401
+    },
+    "previous": [
+      {
+        "id": "7f54edfb-19bd-4020-9b61-84f9eab40daf",
+        "versions": [
+          {
+            "id": "5e92da5d-3426-469c-9f17-2540e0eae72d",
+            "percentage": 100
+          }
+        ]
+      }
+    ],
+    "rollback_executed": false
+  },
+  "preview": {
+    "sha": "c248e177613b75111f10d32d67cf309406160ca1",
+    "version_id": "a72c30e5-00d8-4f45-977e-a63e58935e12",
+    "redeployed_this_release": false
+  },
+  "owner_receipt": {
+    "receipt": "eg-qualification-browser-b14f54b8-facf-411c-94d2-16d3a4ba06ec-p",
+    "version_id": "a72c30e5-00d8-4f45-977e-a63e58935e12",
+    "workflow_id": "b9a692ee-9971-4434-a79d-0acbc374f436",
+    "checked_at": "2026-11-30T05:34:08.666Z",
+    "independently_verified": true,
+    "environment": "Preview",
+    "positive_tools": 26
+  },
+  "gates": {
+    "premerge_run": 46360889613,
+    "release_run": 46361523280,
+    "preflight_job": 141657531447,
+    "release_job": 141658052788,
+    "checks": {
+      "production_deployment_verified": true,
+      "production_bookmark": true,
+      "controlled_production_trigger": true,
+      "production_health": true,
+      "readiness": true,
+      "tick_requires_secret": true,
+      "production_tick_unavailable": true,
+      "registered_client": true,
+      "metadata": true,
+      "resource_metadata": true,
+      "consent_page": true,
+      "wrong_redirect_rejected": true,
+      "pkce_required": true,
+      "invalid_callback_rejected": true,
+      "invalid_refresh_rejected": true,
+      "unauthorized_mcp": true,
+      "production_unchanged": true,
+      "live_owner_oauth_refresh_and_mcp": true,
+      "exact_sha_ci": true,
+      "exact_sha_preview": true,
+      "independently_verified_backup_restore": true,
+      "owner_approved_verified_data_domain": true
+    },
+    "blockers": [],
+    "tooling_commit": "6b53c79534936886c2db064f0d825d29d9c7e700",
+    "immutability_policy": "Exact-SHA CI and Preview run age does not expire immutable results. Live Worker version, owner receipt, snapshot and backup freshness remain mandatory.",
+    "check_count": 22
+  },
+  "backup": {
+    "run": 46234384014,
+    "restore": "ed5f33a8-7d14-446e-aeaf-fe1664fe9b80",
+    "producer": 141657645026,
+    "verifier": 141657862148,
+    "attempt": 7,
+    "sql_bytes": 145370,
+    "sql_sha256": "8a35f022dbd2d5006da65cb8c5c9a48974c0d6679880e3ae0da1e134810baf9d",
+    "snapshot": {
+      "sha256": "ed78edfbb787ae28e955981f03db30473963ca5b92b924bfb99b45d9c7bb5325",
+      "schema_sha256": "fb59260b933c2b812c4717ad419a70a879f2eac1ab7b832884768c06809bbd31",
+      "tables": {
+        "eg_checkpoints": {
+          "rows": 34,
+          "sha256": "56f3de5a1314dc7ca3c142ff8ffa805106785b734692f7d557bf68adb3659385"
+        },
+        "eg_probe": {
+          "rows": 1,
+          "sha256": "e56072175b29f8bfd816ed2f410fc44823a51b334d5823f01207f949ff4bd1ad"
+        },
+        "eg_tasks": {
+          "rows": 24,
+          "sha256": "b28f25d2c3e9a8e888ed5a6b4ed665507b2d246d96c25fe6b580262ac398c76c"
+        }
+      }
+    },
+    "domain": {
+      "text": "328",
+      "integer": "131",
+      "blob": "0",
+      "null": "73",
+      "nul_text": "0"
+    },
+    "bookmark": "00000642-00000002-00005133-e09ab925b430f95db71354715c648fb1",
+    "source": "e7699170-b634-48ce-a3b0-733aedb9b898",
+    "producer_artifact": 15350521597,
+    "producer_digest": "73915f263be820ddab1d75a725484b0827c57a4f2d0f6524e42e9bc952fad4b9",
+    "verifier_artifact": 15350312734,
+    "verifier_digest": "15f184f7a09af2a392324957471ab757465a80dd963593cb931fde338a8190d6",
+    "retention": "Isolated complete restored D1 retained. Production SQL and OAuth records excluded from public artifacts.",
+    "scope": "Pre-cutover snapshot, not a claim that subsequent authorized qualification writes are already backed up."
+  },
+  "preservation": {
+    "additive_migration_statements": 8,
+    "legacy_tables_and_fingerprints_preserved_before_and_after_promotion": true,
+    "proof_run": 46361523280
+  },
+  "safety": {
+    "run": 46362716880,
+    "job": 141661284804,
+    "report": {
+      "status": "PASS",
+      "checked_at": "2026-11-30T05:54:43.445Z",
+      "scope": "Unauthenticated production boundaries and exact current data-domain observation; no bearer tokens",
+      "unauthenticated": {
+        "task_submit": 401,
+        "task_status": 401,
+        "task_cancel": 401,
+        "whoami": 401,
+        "checkpoint_get": 401,
+        "checkpoint_put": 401,
+        "project_create": 401,
+        "project_get": 401,
+        "project_update": 401,
+        "project_history": 401,
+        "project_resume": 401,
+        "workflow_create": 401,
+        "workflow_start": 401,
+        "workflow_status": 401,
+        "workflow_pause": 401,
+        "workflow_resume": 401,
+        "workflow_cancel": 401,
+        "workflow_retry": 401,
+        "workflow_dependencies_get": 401,
+        "task_evidence_get": 401,
+        "github_repository_status": 401,
+        "github_commit_status": 401,
+        "github_workflow_status": 401,
+        "execution_audit": 401,
+        "execution_finalize": 401,
+        "system_health": 401
+      },
+      "preview_routes": {
+        "/qualification/oauth": 404,
+        "/qualification/version": 404,
+        "/qualification/tick": 404
+      },
+      "database_integrity": {
+        "quick_check": "ok",
+        "foreign_key_violations": 0,
+        "scope": "Supported remote D1 checks; full local integrity_check was also performed on the release export"
+      },
+      "domain": {
+        "text": "472",
+        "integer": "171",
+        "blob": "0",
+        "null": "119",
+        "nul_text": "0"
+      },
+      "snapshot": {
+        "sha256": "476c43cf8d340ce4e6c710875c1cb173e02035cabeba3cbe773e02ec3aad8834",
+        "schema_sha256": "87d18e86ab47f0ecf47e21290d75acc03a72cd733c0d60d085dc06073de7b405",
+        "tables": {
+          "eg_checkpoints": {
+            "rows": 35,
+            "sha256": "4f8d4fa91910413d821642bf824e9b96a23f17fd986e2a3ccf09df13ef527de2"
+          },
+          "eg_execution_audit": {
+            "rows": 4,
+            "sha256": "6aa68886fc08bba90f4df4b4134e933c0dc27bb4f8334a6c2ed08abfe621c1b5"
+          },
+          "eg_probe": {
+            "rows": 1,
+            "sha256": "e56072175b29f8bfd816ed2f410fc44823a51b334d5823f01207f949ff4bd1ad"
+          },
+          "eg_project_history": {
+            "rows": 2,
+            "sha256": "9e194eb7790b1040e0bdd67cfe8f611a280249fae8cb159a508b605aa7d83667"
+          },
+          "eg_projects": {
+            "rows": 1,
+            "sha256": "56b1aa5f20f52d040925ad6deb7a6bb681ef04d1a7c961245a143bdbaba4130a"
+          },
+          "eg_tasks": {
+            "rows": 26,
+            "sha256": "219adb6f0c230d142d5fb478638d692e04d3595b8465666e152fe3c42698b149"
+          },
+          "eg_workflow_steps": {
+            "rows": 7,
+            "sha256": "97ad7f77b8464ccf6e0cc2b442e260208179210561cba1d9d532d5d24eed5708",
+            "order_sha256": "63a5eb57de64117e6ac85a4148b1adf9bc3718b6575f650d92ebf73812d933da"
+          },
+          "eg_workflows": {
+            "rows": 1,
+            "sha256": "4b3d174fb06c390a28ab0dd36263be694152408fffe1825ab9192284dfaed2f2"
+          }
+        }
+      },
+      "domain_scope": "Every observed user table and column; unsupported storage classes fail closed. Observation is after authorized qualification writes, not the release backup snapshot.",
+      "deployment": [
+        {
+          "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
+          "versions": [
+            {
+              "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+              "percentage": 100
+            }
+          ]
+        }
+      ],
+      "health": true
+    }
+  },
+  "legacy_mcp": {
+    "environment": "Production through existing Codex connector",
+    "tools": [
+      "whoami",
+      "task_submit",
+      "task_status",
+      "task_cancel",
+      "checkpoint_put",
+      "checkpoint_get"
+    ],
+    "positive": "6/6",
+    "owner_verified": true,
+    "scopes": [
+      "eg:read",
+      "eg:write"
+    ],
+    "health_task": "00164bc3-65bd-4102-b431-36fff182794b",
+    "health_task_succeeded_first_attempt": true,
+    "cancelled_task": "081c8d34-bb2d-4db4-be82-255c7973990b",
+    "deduplication": true,
+    "checkpoint_cas": true,
+    "checkpoint_readback": true,
+    "invalid_project": "Rejected by connector JSON Schema before server call",
+    "concurrent_idempotency": {
+      "task_id": "5a6a8ca3-042c-46a4-8083-f1fbfb7c30c5",
+      "two_simultaneous_submissions_one_persisted_task": true
+    },
+    "concurrent_checkpoint_cas": {
+      "expected_revision": 1,
+      "successful_writes": 1,
+      "conflicts": 1,
+      "readback_revision": 2
+    },
+    "sha256_task": "8369babb-0b4c-477c-b477-a25e1b0c9f79",
+    "sha256_succeeded_first_attempt": true,
+    "concurrent_task_succeeded_first_attempt": true
+  },
+  "cron_acceptance": {
+    "run": 46362239734,
+    "job": 141659775393,
+    "artifact": 15351053132,
+    "digest": "50c5e93d00ed5d5aeb9177fe535f3529b44145a42982201519b79dd56e4bf5fb",
+    "report": {
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "project": "eg-qualification-prod-20261130",
+      "status": "PASS",
+      "entrypoint": "Owner-authorized administrative D1 API, existing application functions",
+      "executor": "Production Cron, no manual scheduler invocation",
+      "checked_at": "2026-11-30T05:50:19.257Z",
+      "deployment": [
+        {
+          "id": "db1cdae7-dd75-41a8-900b-37bc909a6f6b",
+          "versions": [
+            {
+              "id": "d22e328d-1dea-41e2-ae6b-bb1f9f671ece",
+              "percentage": 100
+            }
+          ]
+        }
+      ],
+      "project_create": {
+        "status": "created",
+        "project": "eg-qualification-prod-20261130",
+        "revision": 1,
+        "created_at": "2026-11-30T05:50:23.616Z"
+      },
+      "memory": {
+        "revision": 2,
+        "history": 2,
+        "optimistic_locking": true,
+        "resume": true
+      },
+      "workflow_id": "3d6ba142-f7ea-4784-8c6c-ea5b399154c9",
+      "idempotency": true,
+      "workflow_state": "SUCCEEDED",
+      "steps": [
+        {
+          "key": "ci",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        },
+        {
+          "key": "collect",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        },
+        {
+          "key": "head",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        },
+        {
+          "key": "health",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        },
+        {
+          "key": "repo",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        },
+        {
+          "key": "save",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        },
+        {
+          "key": "verify",
+          "state": "SUCCEEDED",
+          "attempts": 1,
+          "evidence_verified": true,
+          "digest_matches": true
+        }
+      ],
+      "finalization": {
+        "workflow_id": "3d6ba142-f7ea-4784-8c6c-ea5b399154c9",
+        "state": "SUCCEEDED",
+        "verified": true,
+        "steps": 7,
+        "verified_steps": 7
+      },
+      "persisted_checkpoint": true,
+      "audit_events": 4,
+      "cron": "PASS"
+    }
+  },
+  "source_archive": {
+    "filename": "Execution-Guard-0.6.0-7504710.zip",
+    "sha256": "bab7de04382f6bb342cc50e5fc9d09a7590668169b59b7d6ad6d4240993f82e3",
+    "entries": 62,
+    "crc": "PASS"
+  },
+  "limits": [
+    "Universal SQLite REAL remains unqualified; exact typed backup fails closed on unsupported values.",
+    "Only six tools currently exposed by the Codex connector. Production positive execution of the other 20 and live authenticated tools/list remain unverified.",
+    "Production fresh OAuth PKCE/refresh/rotation unverified; Preview live receipt and production existing grant are distinct evidence.",
+    "Second real owner isolation and two independent chat continuation unverified.",
+    "Cloudflare Git build 10000/9109 remains unresolved; the official Wrangler route succeeded.",
+    "Public GitHub Release deferred until mandatory operational acceptance closes."
+  ],
+  "cleanup": {
+    "deleted_database": "0488c09a-f2e7-4205-b7fc-f769d84b2036",
+    "name": "execution-guard-qual-46183928619-source",
+    "reason": "Free-tier D1 resource limit; abandoned synthetic fixture only, fingerprint and absence of bindings verified. All verified backups retained.",
+    "proof_run": 46361523280
+  },
+  "matrix": [
+    {
+      "id": "A",
+      "requirement": "Исходное состояние",
+      "status": "PASS",
+      "environment": "GitHub / checkpoints",
+      "test_and_limit": "Current main, merged PR, exact tree and original evidence read independently.",
+      "evidence": "PR5;46361523280",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "B",
+      "requirement": "Путь CI и выпуска",
+      "status": "PASS",
+      "environment": "GitHub Actions / Cloudflare",
+      "test_and_limit": "Official Wrangler route qualified and used; Git build 10000/9109 remains unresolved.",
+      "evidence": "46361523280",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "C",
+      "requirement": "Preview точного SHA",
+      "status": "PASS",
+      "environment": "Preview",
+      "test_and_limit": "Exact candidate c248e17 and existing a72c30e5 version retained; 28/28 qualification.",
+      "evidence": "46234384005/141276104278",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "D",
+      "requirement": "Изоляция D1 и KV",
+      "status": "PASS",
+      "environment": "Preview / Production",
+      "test_and_limit": "Separate Preview D1/KV; production Preview-only routes all404.",
+      "evidence": "46234384005;46362716880",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "E",
+      "requirement": "Инженерные тесты",
+      "status": "PASS",
+      "environment": "Exact candidate / workerd",
+      "test_and_limit": "171/171 and581/581 applicable through identical production tree.",
+      "evidence": "46234388172;46234384079;main tree ac3e3487",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "F",
+      "requirement": "Резервный снимок production D1",
+      "status": "PASS",
+      "environment": "Production D1 before cutover",
+      "test_and_limit": "Fresh native export145370 bytes;532 typed values; stable snapshot and independent verifier.",
+      "evidence": "46234384014/attempts/7",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "G",
+      "requirement": "Развёртывание 0.6.0",
+      "status": "PASS",
+      "environment": "Production",
+      "test_and_limit": "0.6.0, version d22e328d, deployment db1cdae7, traffic100%; health and legacy preservation verified.",
+      "evidence": "46361523280",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "H",
+      "requirement": "Реальный OAuth владельца 0.6.0",
+      "status": "PARTIAL",
+      "environment": "Preview / Production OAuth",
+      "test_and_limit": "Fresh live owner Preview PASS; production existing owner grant works. Fresh production PKCE authorization unverified.",
+      "evidence": "b14f54b8 receipt;Codex whoami",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "I",
+      "requirement": "Refresh и rotation 0.6.0",
+      "status": "PARTIAL",
+      "environment": "Preview / Production OAuth",
+      "test_and_limit": "Fresh Preview refresh/rotation PASS. Production refresh/rotation has not been directly exercised.",
+      "evidence": "b14f54b8 receipt",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "J",
+      "requirement": "26 доступных инструментов ChatGPT",
+      "status": "BLOCKED",
+      "environment": "Codex / ChatGPT connector",
+      "test_and_limit": "Only6 tools exposed in this Codex session; ordinary ChatGPT and Work availability unverified.",
+      "evidence": "live tool inventory;6 real production calls",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "K",
+      "requirement": "Многоэтапный production DAG",
+      "status": "PASS",
+      "environment": "Production",
+      "test_and_limit": "Production Cron DAG 3d6ba142-f7ea-4784-8c6c-ea5b399154c9 SUCCEEDED,7/7 first attempts. Seeded by authorized administrative application entrypoint; execution exclusively production Cron.",
+      "evidence": "46362239734/141659775393;",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "L",
+      "requirement": "Recovery Engine",
+      "status": "PASS",
+      "environment": "Isolated remote Preview",
+      "test_and_limit": "14/14 Recovery Engine scenarios; production dangerous fault injection intentionally excluded.",
+      "evidence": "46234384005",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "M",
+      "requirement": "Память и непрерывность",
+      "status": "PASS",
+      "environment": "Production / Preview",
+      "test_and_limit": "Dedicated project create/update/history/resume via authorized administrative functions; real MCP checkpoint persistence and concurrent CAS.",
+      "evidence": "46362239734;Codex checkpoint probe rev2",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "N",
+      "requirement": "Изоляция двух реальных владельцев",
+      "status": "UNVERIFIED",
+      "environment": "Two real owners",
+      "test_and_limit": "Second real owner unavailable; workerd simulations do not prove live cross-owner isolation.",
+      "evidence": "46234384079",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "O",
+      "requirement": "Реальное выполнение всех MCP tools",
+      "status": "PARTIAL",
+      "environment": "Preview / Production MCP",
+      "test_and_limit": "Preview26/26 live; production6/6 positive through connector and26/26 unauthenticated requests denied. Other20 positive calls and authenticated tools/list unverified.",
+      "evidence": "b14f54b8;46362716880;Codex calls",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "P",
+      "requirement": "Независимая проверка DAG evidence",
+      "status": "PASS",
+      "environment": "Production DAG",
+      "test_and_limit": "Independent7/7 result hashes, semantic execution_finalize verified, persisted checkpoint independently reread through real MCP.",
+      "evidence": "46362239734/141659775393;eg-qualification-3d6ba142-f7ea-4784-8c6c-ea5b399154c9",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "Q",
+      "requirement": "Прикладной GitHub read из Worker",
+      "status": "PASS",
+      "environment": "Production Worker",
+      "test_and_limit": "Production Cron performed authenticated repository, branch HEAD and Actions reads successfully on first attempts.",
+      "evidence": "46362239734/141659775393;",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "R",
+      "requirement": "Production Cron 0.6.0",
+      "status": "PASS",
+      "environment": "Production Cron",
+      "test_and_limit": "Real scheduled health and SHA256 tasks succeeded first attempt; no manual production tick.",
+      "evidence": "00164bc3;8369babb;5a6a8ca3;46362239734",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "S",
+      "requirement": "Сохранность после redeploy",
+      "status": "PASS",
+      "environment": "Production / Preview",
+      "test_and_limit": "All pre-existing production table rows and schemas preserved after additive migration and promotion; Preview redeploy persistence retained.",
+      "evidence": "46361523280;46234384005",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "T",
+      "requirement": "Браузерный отчёт и receipt",
+      "status": "PASS",
+      "environment": "Preview owner receipt",
+      "test_and_limit": "Exact new server receipt independently read, bound to current SHA/version, all26 and seven hashes verified before cutover.",
+      "evidence": "46234384014/attempts/7;46361523280",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "U",
+      "requirement": "Изолированное восстановление production",
+      "status": "PASS",
+      "environment": "Isolated D1",
+      "test_and_limit": "Independent verifier reread all restored schema/typed rows and checked provenance. Restore ed5f33a8 retained.",
+      "evidence": "46234384014/141657862148",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "V",
+      "requirement": "Межчатовое продолжение",
+      "status": "UNVERIFIED",
+      "environment": "Two independent supported chats",
+      "test_and_limit": "Separate real cross-chat continuation has not been performed.",
+      "evidence": "Current session is insufficient",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    },
+    {
+      "id": "W",
+      "requirement": "Регистрация 26 через Update tools",
+      "status": "BLOCKED",
+      "environment": "ChatGPT app UI",
+      "test_and_limit": "Update tools needs owner action. Cloud browser chatgpt.com denied by network policy; app not recreated.",
+      "evidence": "UI Domain forbidden; current6-tool catalog",
+      "sha": "750471047faae58a8874de7915d7bc11819165de",
+      "equivalence": "Preview/CI rows retain original candidate SHA c248e177613b75111f10d32d67cf309406160ca1; main tree identical."
+    }
+  ],
+  "matrix_counts": {
+    "PASS": 16,
+    "PARTIAL": 3,
+    "BLOCKED": 2,
+    "UNVERIFIED": 2
+  }
+}

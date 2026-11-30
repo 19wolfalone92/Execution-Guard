@@ -1,0 +1,31 @@
+name: Release evidence and exact production sources
+on:
+  push:
+    branches: [qualification/eg060-production]
+    paths: ['docs/release-0.6.0/**', '.github/workflows/release-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Archive the verified production commit without qualification branch additions
+        run: |
+          test "$(git rev-parse origin/main)" = 750471047faae58a8874de7915d7bc11819165de
+          test "$(git rev-parse 750471047faae58a8874de7915d7bc11819165de^{tree})" = ac3e3487b7a49bcae06e15e91a03965777a63917
+          git archive --format=zip --prefix=Execution-Guard-0.6.0/ 750471047faae58a8874de7915d7bc11819165de -o Execution-Guard-0.6.0-7504710.zip
+          echo 'bab7de04382f6bb342cc50e5fc9d09a7590668169b59b7d6ad6d4240993f82e3  Execution-Guard-0.6.0-7504710.zip' | sha256sum --check
+          python3 -c 'import zipfile; z=zipfile.ZipFile("Execution-Guard-0.6.0-7504710.zip"); assert z.testzip() is None; print("SOURCE ARCHIVE VERIFIED", len(z.namelist()))'
+          sha256sum Execution-Guard-0.6.0-7504710.zip docs/release-0.6.0/* > RELEASE-SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: production-0.6.0-reviewed-sources-and-evidence
+          path: |
+            Execution-Guard-0.6.0-7504710.zip
+            RELEASE-SHA256SUMS
+            docs/release-0.6.0/
+          if-no-files-found: error
