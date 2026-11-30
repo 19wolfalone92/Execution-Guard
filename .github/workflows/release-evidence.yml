@@ -17,9 +17,24 @@ jobs:
         run: |
           test "$(git rev-parse origin/main)" = 750471047faae58a8874de7915d7bc11819165de
           test "$(git rev-parse 750471047faae58a8874de7915d7bc11819165de^{tree})" = ac3e3487b7a49bcae06e15e91a03965777a63917
-          git archive --format=zip --prefix=Execution-Guard-0.6.0/ 750471047faae58a8874de7915d7bc11819165de -o Execution-Guard-0.6.0-7504710.zip
-          echo 'bab7de04382f6bb342cc50e5fc9d09a7590668169b59b7d6ad6d4240993f82e3  Execution-Guard-0.6.0-7504710.zip' | sha256sum --check
-          python3 -c 'import zipfile; z=zipfile.ZipFile("Execution-Guard-0.6.0-7504710.zip"); assert z.testzip() is None; print("SOURCE ARCHIVE VERIFIED", len(z.namelist()))'
+          TZ=UTC git archive --format=zip --prefix=Execution-Guard-0.6.0/ 750471047faae58a8874de7915d7bc11819165de -o Execution-Guard-0.6.0-7504710.zip
+          echo '43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd  Execution-Guard-0.6.0-7504710.zip' | sha256sum --check
+          python3 - <<'PYVERIFY'
+          import zipfile, subprocess, hashlib
+          archive='Execution-Guard-0.6.0-7504710.zip'
+          commit='750471047faae58a8874de7915d7bc11819165de'
+          z=zipfile.ZipFile(archive)
+          assert z.testzip() is None
+          assert len(z.namelist()) == len(set(z.namelist()))
+          assert all(n.startswith('Execution-Guard-0.6.0/') and '..' not in n.split('/') for n in z.namelist())
+          tracked=subprocess.check_output(['git','ls-tree','-r','--name-only','-z',commit]).decode().strip('\0').split('\0')
+          prefix='Execution-Guard-0.6.0/'
+          assert sorted(n[len(prefix):] for n in z.namelist() if not n.endswith('/')) == sorted(tracked)
+          for path in tracked:
+              assert z.read(prefix+path) == subprocess.check_output(['git','show',commit+':'+path]), path
+          print('SOURCE FILE BYTES VERIFIED',len(tracked))
+          print('SOURCE ARCHIVE SHA256',hashlib.sha256(open(archive,'rb').read()).hexdigest())
+          PYVERIFY
           sha256sum Execution-Guard-0.6.0-7504710.zip docs/release-0.6.0/* > RELEASE-SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:

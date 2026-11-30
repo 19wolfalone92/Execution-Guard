@@ -383,9 +383,14 @@
   },
   "source_archive": {
     "filename": "Execution-Guard-0.6.0-7504710.zip",
-    "sha256": "bab7de04382f6bb342cc50e5fc9d09a7590668169b59b7d6ad6d4240993f82e3",
+    "sha256": "43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd",
     "entries": 62,
-    "crc": "PASS"
+    "tracked_files": 56,
+    "timezone": "UTC",
+    "crc": "PASS local; CI verification pending",
+    "legacy_timezone_dependent_sha256": "bab7de04382f6bb342cc50e5fc9d09a7590668169b59b7d6ad6d4240993f82e3",
+    "root_cause": "git archive ZIP DOS timestamps used process timezone. Europe/Minsk produced08:39:22; UTC produced05:39:22. All56 source files, paths, CRCs, compression sizes, modes and extra fields matched. Only date_time differed.",
+    "fix": "Pin TZ=UTC, retain hard-coded archive SHA256 gate and compare every file to immutable Git blobs. No runtime or production changes."
   },
   "limits": [
     "Universal SQLite REAL remains unqualified; exact typed backup fails closed on unsupported values.",
