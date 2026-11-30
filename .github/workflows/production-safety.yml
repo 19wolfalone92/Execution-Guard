@@ -6,6 +6,56 @@ on:
 permissions:
   contents: read
 jobs:
+  current-export-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Compare current export without publishing production SQL
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_MANAGEMENT_TOKEN: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {writeFile} from 'node:fs/promises';
+          import {cf,query,sourceId,deployment,dataDomain,snapshotSummary,nativeExport,localRestore,currentBookmark} from './qualification/production-backup.mjs';
+          import {readExactSnapshot} from './qualification/d1-snapshot.mjs';
+          const out={mode:'READ_ONLY_EXPORT',checked_at:new Date().toISOString(),full_backup_restore_status:'BLOCKED',reason:'No additional isolated D1 slot; no old backup removed; no confidential SQL published'};
+          try {
+           const version=await deployment();assert.equal(version[0].versions[0].id,'d22e328d-1dea-41e2-ae6b-bb1f9f671ece');
+           out.bookmark_before=await currentBookmark();
+           const source=await readExactSnapshot(sql=>query(sourceId,sql));
+           out.snapshot=snapshotSummary(source);out.domain=dataDomain(source);
+           const native=await nativeExport(process.env.CLOUDFLARE_MANAGEMENT_TOKEN);
+           const after=await readExactSnapshot(sql=>query(sourceId,sql));
+           assert.equal(after.sha256,source.sha256,'source changed during export');
+           const restored=await localRestore(native.sql);
+           assert.deepEqual(restored,snapshotSummary(source),'native export or local restore differs');
+           assert.deepEqual(await deployment(),version);
+           out.bookmark_after=await currentBookmark();
+           out.export={status:'PASS',bookmark:native.bookmark,bytes:native.sql.length,sha256:createHash('sha256').update(native.sql).digest('hex')};
+           out.local_restore={status:'PASS',snapshot:restored,scope:'Local SQLite only; not equivalent to remote D1 restore'};
+           out.remote_restore={status:'BLOCKED',reason:'Free-tier capacity; existing verified backups retained'};
+           out.durable_new_backup='NOT_CREATED';
+           out.deployment=version;
+          } catch(e) {out.failure=e.code==='ERR_ASSERTION'?String(e.message).split('\n')[0].slice(0,100):e.name;process.exitCode=1;}
+          await writeFile('current-export-comparison.json',JSON.stringify(out));
+          console.log('EG_CURRENT_EXPORT '+JSON.stringify(out));
+          JS
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: current-export-comparison
+          path: current-export-comparison.json
+          if-no-files-found: error
   retained-backup-and-capacity:
     runs-on: ubuntu-latest
     timeout-minutes: 5

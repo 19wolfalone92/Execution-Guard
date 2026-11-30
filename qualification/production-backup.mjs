@@ -135,7 +135,7 @@ export async function verifyLiveOwnerQualification(sha){
  throw Error("current owner qualification unavailable");
 }
 
-async function nativeExport(token){
+export async function nativeExport(token){
  let bookmark;
  for(let i=0;i<30;i++){
   const r=await cf("/d1/database/"+sourceId+"/export",token,"POST",{output_format:"polling",...(bookmark?{current_bookmark:bookmark}:{})});
@@ -162,7 +162,7 @@ async function nativeExport(token){
  }
  throw Error("export polling limit");
 }
-async function localRestore(sql){
+export async function localRestore(sql){
  const database=new DatabaseSync(":memory:",{allowExtension:false});
  try{
   database.exec(new TextDecoder("utf-8",{fatal:true}).decode(sql));
