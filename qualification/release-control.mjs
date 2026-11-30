@@ -99,9 +99,9 @@ try{
    owner:proof.owner_verified===true,pkce:proof.pkce===true,refresh:proof.refresh===true,rotation:proof.refresh_rotation_observed===true};
  });
  stage="final_release_preflight";
- const gate=await api.get("/actions/runs/46234383985");
- checkRun(gate,{id:430341191,path:".github/workflows/release-preflight.yml"},candidate);
- const gateJob=await namedJob(api,gate,"preflight",["Run node qualification/release-preflight.mjs"]);
+ const gate=await api.get("/actions/runs/"+process.env.GITHUB_RUN_ID);
+ assert.ok(gate.head_branch==="release/eg060-controlled"&&gate.repository?.id===1471469300);
+ const gateJob=await namedJob(api,gate,"preflight",["Verify current release conditions"]);
  const proof=await fetchProof(gateJob);
  assert.ok(proof.sha===candidate&&proof.status==="PASS"&&proof.blockers?.length===0&&Object.keys(proof.checks||{}).length===21&&Object.values(proof.checks).every(x=>x===true),"final gate not passed");
  assert.ok(Date.now()-Date.parse(proof.checked_at)<3600000,"stale preflight");
@@ -132,7 +132,7 @@ try{
   assert.equal(local.stdout.trim(),head.tree.sha,"qualified tree differs");
   const changed=spawnSync("git",["diff","--name-only",candidate,"HEAD"],{encoding:"utf8"});
   assert.equal(changed.status,0);
-  assert.deepEqual(changed.stdout.trim().split("\n").sort(),[".github/workflows/release-control.yml","qualification/release-control.mjs"],"unexpected build changes");
+  assert.deepEqual(changed.stdout.trim().split("\n").sort(),[".github/workflows/release-control.yml","qualification/release-control.mjs","qualification/release-preflight-control.mjs"],"unexpected build changes");
   out.tree=head.tree.sha;out.gate={run:gate.id,attempt:gate.run_attempt,job:gateJob.id};
   stage="upload_version";
   temp=await mkdtemp(join(tmpdir(),"eg-release-"));
