@@ -1,0 +1,32 @@
+{
+  "main": {
+    "project": "execution-guard-0-6-0",
+    "revision": 53,
+    "updated_at": "2026-11-30T06:03:15.416Z",
+    "readback_identical": true
+  },
+  "codex": {
+    "project": "execution-guard-0-6-0-codex",
+    "revision": 10,
+    "updated_at": "2026-11-30T06:02:54.917Z",
+    "readback_identical": true
+  },
+  "lab": {
+    "version": "1.0.3",
+    "dag_checkpoint_sha256": "f92b61982ed56a591974a047164760e64063e739a32bb0c9100f6ce5246afe4b",
+    "hash_request": "aa2c1cb5-4072-4e7d-bc5b-7105af6112c5",
+    "acceptance_request": "cb0ff9a1-ee9b-4894-a057-b5ae6737b53a",
+    "declared_complete": false,
+    "not_passed": [
+      "H",
+      "I",
+      "J",
+      "N",
+      "O",
+      "V",
+      "W"
+    ],
+    "scope": "Supplied bytes/statuses only; not independent provenance"
+  },
+  "github_release": "Not published; mandatory operational acceptance incomplete"
+}
