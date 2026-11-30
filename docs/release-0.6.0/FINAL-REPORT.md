@@ -94,3 +94,7 @@ No existing D1/R2 resource or backup was deleted, no new paid resource or creden
 [Full comparative23-criterion matrix](ACCEPTANCE.md): O closes PARTIAL→PASS; J/W improve BLOCKED→PARTIAL; N is BLOCKED awaiting an independently authorized real participant. H/I/J/N/V/W prevent full acceptance. The historical pre-cutover22/22 preflight does not close these current obligations.
 
 **NO GO for full operational acceptance and public GitHub Release.** Keep healthy production0.6.0,100% traffic and FEATURE FREEZE. Remaining external requirements are a supported raw authenticated discovery capture/isolated OAuth test grant, an independently authorized real account test and an actual separate chat continuation. The cloud network policy still excludes chatgpt.com; it was not bypassed. The ordinary-chat and second-account questions remain pending. Do not recreate the app, reduce authorization or claim FULL PASS to bypass these gaps.
+
+## Durable final checkpoints
+
+Main `execution-guard-0-6-0`: **revision58**. Codex `execution-guard-0-6-0-codex`: **revision14**. Both stored with optimistic locking and independently read back through MCP; value strings matched exactly. Main58 points to Codex14. [Readback metadata](checkpoint-readback.json). New source/main/runtime deployment was not performed.
