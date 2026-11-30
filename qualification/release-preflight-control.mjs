@@ -106,13 +106,20 @@ if(!out.failure){
     await pause(5000);
    }
    assert.ok(run);
+   out.backup_stage="artifact_provenance";
    const verified=await verifyRecordedBackup(github,sha,run.id);
    const p=verified.producer.evidence.payload;
+   out.backup_stage="preview_revalidation";
    const preview=await qualifiedPreviewBackup(github,sha,p.preview.run_id);
-   assert.equal(canonical(preview),canonical(p.preview));
+   assert.equal(canonical(preview),canonical(p.preview),"preview proof differs");
+   out.backup_stage="deployment";
    assert.equal(canonical(await deployment()),canonical(p.production_after));
+   out.backup_stage="current_snapshot";
    const snapshot=await readExactSnapshot(sql=>query(sourceId,sql));
-   assert.equal(canonical(snapshotSummary(snapshot)),canonical(p.source_snapshot));
+   out.current_snapshot=snapshotSummary(snapshot);
+   out.expected_snapshot=p.source_snapshot;
+   assert.equal(canonical(snapshotSummary(snapshot)),canonical(p.source_snapshot),"production changed after backup");
+   out.backup_stage="final_deployment";
    assert.equal(canonical(await deployment()),canonical(p.production_after));
    out.backup_provenance={run:run.id,producer_job:verified.producer.job.id,verifier_job:verified.verifier.id,
     backup_artifact:verified.producer.evidence.artifact_id,verification_artifact:verified.receipt.artifact_id,
