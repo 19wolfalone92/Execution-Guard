@@ -100,10 +100,10 @@ try{
  });
  stage="final_release_preflight";
  const gate=await api.get("/actions/runs/"+process.env.GITHUB_RUN_ID);
- assert.ok(gate.head_branch==="release/eg060-controlled"&&gate.repository?.id===1471469300);
+ assert.ok(gate.head_branch==="release/eg060-controlled"&&gate.repository?.id===1471469300&&gate.path===".github/workflows/release-control.yml"&&gate.event==="push");
  const gateJob=await namedJob(api,gate,"preflight",["Verify current release conditions"]);
  const proof=await fetchProof(gateJob);
- assert.ok(proof.sha===candidate&&proof.status==="PASS"&&proof.blockers?.length===0&&Object.keys(proof.checks||{}).length===21&&Object.values(proof.checks).every(x=>x===true),"final gate not passed");
+ assert.ok(proof.sha===candidate&&proof.status==="PASS"&&proof.blockers?.length===0&&Object.keys(proof.checks||{}).length===22&&Object.values(proof.checks).every(x=>x===true),"final gate not passed");
  assert.ok(Date.now()-Date.parse(proof.checked_at)<3600000,"stale preflight");
  const backup=await verifyRecordedBackup(api,candidate,proof.backup_provenance.run);
  const p=backup.producer.evidence.payload;

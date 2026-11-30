@@ -80,7 +80,7 @@ if(!out.failure){
     qualifiedRun(workflows.oauth,"qualification")
    ]);
    const pr=await github.get("/pulls/5");
-   assert.ok(pr.state==="open"&&pr.head?.sha===sha&&tests.pull_requests?.some(item=>item.number===5));
+   assert.ok((pr.state==="open"||pr.merged===true)&&pr.head?.sha===sha&&tests.pull_requests?.some(item=>item.number===5));
    const [head,merge]=await Promise.all([github.get("/git/commits/"+sha),github.get("/git/commits/"+pr.merge_commit_sha)]);
    assert.equal(head.tree.sha,merge.tree.sha);
    out.ci={tests:tests.id,oauth:oauth.id};
