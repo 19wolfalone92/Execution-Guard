@@ -15,8 +15,17 @@ const statement=(sql,params=[])=>({
  async first(){return (await this.all()).results[0]??null;},
  async run(){const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",{sql,params});assert.ok(r.ok&&r.result?.[0]?.success,"D1 REST statement status="+r.http+" errors="+JSON.stringify(r.errors));return r.result[0];}
 });
+// REST accepts multi-statement SQL, not the Workers Binding batch array.
+// Encode every parameter as a typed literal; never log SQL or values.
+const literal=value=>{
+ if(value===null)return "NULL";
+ if(typeof value==="string")return "CAST(X'"+Buffer.from(value,"utf8").toString("hex")+"' AS TEXT)";
+ assert.ok(typeof value==="number"&&Number.isSafeInteger(value));
+ return String(value);
+};
 const db={prepare:sql=>statement(sql),async batch(items){
- const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",items.map(({sql,params})=>({sql,params})));
+ const sql=items.map(item=>{let i=0;const text=item.sql.replace(/\?/g,()=>literal(item.params[i++]));assert.equal(i,item.params.length);return text;}).join("; ");
+ const r=await cf("/d1/database/"+sourceId+"/query",manage,"POST",{sql});
  assert.ok(r.ok&&r.result?.length===items.length&&r.result.every(x=>x.success),"D1 REST batch status="+r.http+" errors="+JSON.stringify(r.errors)+" length="+r.result?.length);
  return r.result;
 }};
