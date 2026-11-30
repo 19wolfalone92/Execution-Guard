@@ -27,9 +27,9 @@ jobs:
           import {query,databaseIdentity,unboundRestore} from './qualification/production-backup.mjs';
           import {readExactSnapshot} from './qualification/d1-snapshot.mjs';
           const source='3e05216a-d805-4b0e-af41-f57df7d71430';
-          const retained='9f743cc1-b9e5-413d-9429-3edaee3ae42b';
+          const retained='b26f316a-a47c-4266-a553-a580fc6568a0';
           await databaseIdentity(source,'execution-guard-qual-46184009584-source');
-          await databaseIdentity(retained,'execution-guard-qual-46184009584-restore');
+          await databaseIdentity(retained,'execution-guard-qual-46184260434-restore');
           await unboundRestore(source);await unboundRestore(retained);
           const a=await readExactSnapshot(sql=>query(source,sql));
           const b=await readExactSnapshot(sql=>query(retained,sql));
