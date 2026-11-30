@@ -196,3 +196,5 @@ try{
  await writeFile("release-control-evidence.json",JSON.stringify(out));
  console.log("EG_CONTROLLED_RELEASE "+JSON.stringify(out));
 }
+
+// Controlled promotion after verified merge 750471047faae58a8874de7915d7bc11819165de.
