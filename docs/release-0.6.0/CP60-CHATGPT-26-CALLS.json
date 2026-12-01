@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "scope": "New independent ordinary ChatGPT client boundary only; no repetition of CP58/59 DAG or backend qualification",
+  "project": "eg-qualification-cp60-chat2-20261201",
+  "receipt_project": "eg-qualification-cp60-chat2",
+  "expected_unique_tools": 26,
+  "placeholders": [
+    "TASK_ID",
+    "CONTROL_ID",
+    "SUCCESS_ID"
+  ],
+  "steps": [
+    {
+      "tool": "whoami",
+      "arguments": {},
+      "expected": "authenticated=true; owner_verified=true; scopes include eg:read and eg:write",
+      "phase": "setup"
+    },
+    {
+      "tool": "system_health",
+      "arguments": {},
+      "expected": "status=online; database=online; persistence_probe=verified",
+      "phase": "setup"
+    },
+    {
+      "tool": "checkpoint_get",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201"
+      },
+      "expected": "found=false on first run; otherwise recover prior receipt instead of restarting",
+      "phase": "setup"
+    },
+    {
+      "tool": "checkpoint_put",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "expected_revision": 0,
+        "value": "CP60 ordinary ChatGPT client qualification"
+      },
+      "expected": "status=saved; revision=1",
+      "phase": "setup"
+    },
+    {
+      "tool": "project_create",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "record": {
+          "goal": "CP60 independent ordinary ChatGPT26-tool client qualification",
+          "rules": [
+            "FEATURE FREEZE",
+            "FAIL CLOSED",
+            "Only this synthetic project and its receipt may be written",
+            "No deployment, migration, paid resource, authorization change or old DAG restart"
+          ],
+          "commit": "750471047faae58a8874de7915d7bc11819165de",
+          "stage": "client-created"
+        }
+      },
+      "expected": "status=created; revision=1",
+      "phase": "setup"
+    },
+    {
+      "tool": "project_get",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201"
+      },
+      "expected": "found=true; revision=1; goal/rules exactly preserved",
+      "phase": "setup"
+    },
+    {
+      "tool": "project_update",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "expected_revision": 1,
+        "patch": {
+          "stage": "client-qualified"
+        }
+      },
+      "expected": "status=saved; revision=2",
+      "phase": "setup"
+    },
+    {
+      "tool": "project_history",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "limit": 10
+      },
+      "expected": "history revisions2,1 with original rules retained",
+      "phase": "setup"
+    },
+    {
+      "tool": "project_resume",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201"
+      },
+      "expected": "resume_ready=true; reconcile_required=true",
+      "phase": "setup"
+    },
+    {
+      "tool": "task_submit",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "idempotency_key": "cp60-chat2-cancel-v1",
+        "kind": "health_probe",
+        "payload": {}
+      },
+      "expected": "task_id is UUID; state=queued",
+      "phase": "setup",
+      "save_as": "TASK_ID"
+    },
+    {
+      "tool": "task_cancel",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "task_id": "@TASK_ID"
+      },
+      "expected": "state=cancelled; cancelled_now=true; if Cron won race, record PARTIAL rather than claiming cancellation",
+      "phase": "setup"
+    },
+    {
+      "tool": "task_status",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "task_id": "@TASK_ID"
+      },
+      "expected": "found=true; state=cancelled; attempts=0",
+      "phase": "setup"
+    },
+    {
+      "tool": "github_repository_status",
+      "arguments": {
+        "owner": "19wolfalone92",
+        "repo": "Execution-Guard"
+      },
+      "expected": "verified=true; repository.full_name=19wolfalone92/Execution-Guard",
+      "phase": "setup"
+    },
+    {
+      "tool": "github_commit_status",
+      "arguments": {
+        "owner": "19wolfalone92",
+        "repo": "Execution-Guard",
+        "sha": "750471047faae58a8874de7915d7bc11819165de"
+      },
+      "expected": "correct sha and valid state success/pending/failure/error; pending/0 is a valid read, not CI success",
+      "phase": "setup"
+    },
+    {
+      "tool": "github_workflow_status",
+      "arguments": {
+        "owner": "19wolfalone92",
+        "repo": "Execution-Guard",
+        "run_id": 46576090656
+      },
+      "expected": "run_id46576090656; status=completed; conclusion=success; head_sha691e33d25592cec5911dff736c7908c86be83712",
+      "phase": "setup"
+    },
+    {
+      "tool": "workflow_create",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "name": "CP60 bounded control",
+        "idempotency_key": "cp60-chat2-control-v1",
+        "steps": [
+          {
+            "key": "expected_mismatch",
+            "operation": "sha256_verify",
+            "input": {
+              "text": "CP60 deliberate test mismatch",
+              "expected_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "max_attempts": 1
+          }
+        ]
+      },
+      "expected": "status=created; workflow_id UUID",
+      "phase": "control",
+      "save_as": "CONTROL_ID"
+    },
+    {
+      "tool": "workflow_start",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "status=started",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_pause",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "status=paused; execute immediately after start; if terminal race record PARTIAL",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_resume",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "status=resumed",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_dependencies_get",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "one node expected_mismatch; depends_on empty",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_status",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "WAIT actual Cron: state=FAILED; expected_mismatch FAILED/attempts1. At most3 polls across two5-minute Cron windows; no manual tick",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_retry",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "status=needs_approval; reason=attempt_limit_reached. This is the intended positive bounded-retry result. DO NOT call retry a second time",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_cancel",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@CONTROL_ID"
+      },
+      "expected": "status=cancelled from NEEDS_APPROVAL; preserve attempt count1",
+      "phase": "control"
+    },
+    {
+      "tool": "workflow_create",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "name": "CP60 bounded positive client task",
+        "idempotency_key": "cp60-chat2-success-v1",
+        "steps": [
+          {
+            "key": "sha",
+            "operation": "sha256_verify",
+            "input": {
+              "text": "Execution Guard CP60 ordinary client",
+              "expected_sha256": "786234052ae48be87c48ad297e71f8590ebbca572421fd92bcf0b09ea38bab7a"
+            },
+            "max_attempts": 1
+          }
+        ]
+      },
+      "expected": "status=created; workflow_id UUID",
+      "phase": "success",
+      "save_as": "SUCCESS_ID"
+    },
+    {
+      "tool": "workflow_start",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@SUCCESS_ID"
+      },
+      "expected": "status=started",
+      "phase": "success"
+    },
+    {
+      "tool": "workflow_status",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@SUCCESS_ID"
+      },
+      "expected": "WAIT actual Cron: SUCCEEDED; one step sha/attempts1; same bounded polling limit",
+      "phase": "success"
+    },
+    {
+      "tool": "task_evidence_get",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@SUCCESS_ID",
+        "step_key": "sha"
+      },
+      "expected": "found=true; state=SUCCEEDED; result.verified=true; result.sha256 matches786234…; evidence digest matches result JSON",
+      "phase": "success"
+    },
+    {
+      "tool": "execution_finalize",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "workflow_id": "@SUCCESS_ID"
+      },
+      "expected": "state=SUCCEEDED; verified=true; steps=1; verified_steps=1",
+      "phase": "success"
+    },
+    {
+      "tool": "execution_audit",
+      "arguments": {
+        "project": "eg-qualification-cp60-chat2-20261201",
+        "limit": 50
+      },
+      "expected": "significant project/control/start/pause/resume/needs_approval/cancel events present",
+      "phase": "finish"
+    }
+  ],
+  "receipt": {
+    "write_tool": "checkpoint_put",
+    "arguments_template": {
+      "project": "eg-qualification-cp60-chat2",
+      "expected_revision": 0,
+      "value": "@RECEIPT_JSON_AT_MOST_8192_UTF8_BYTES"
+    },
+    "readback_tool": "checkpoint_get",
+    "required_fields": [
+      "client_environment",
+      "project",
+      "owner_verified",
+      "scopes",
+      "registered_tool_count",
+      "unique_tool_names",
+      "positive_results26",
+      "task_id",
+      "control_id",
+      "success_id",
+      "success_finalization",
+      "source_main_sha",
+      "raw_initialize_status",
+      "raw_tools_list_status",
+      "reauthorization_test_status",
+      "limitations"
+    ],
+    "rules": [
+      "Use actual calls, no fabricated expected outputs",
+      "All26 matrix values derive from observed semantic results; errors do not count as positive",
+      "If interrupted, read receipt and current resources; never recreate/restart completed work",
+      "No tokens, cookies, passwords, authorization headers or private data in receipt",
+      "Read saved receipt back and compare the value exactly",
+      "Return receipt project/revision and actual counts",
+      "Raw initialize/tools/list remain UNVERIFIED unless actual protocol transport exists; named tools do not substitute for them",
+      "No reauthorization, disconnect or revoke of the primary connection"
+    ]
+  }
+}
