@@ -1,0 +1,662 @@
+{
+  "scope": "Actual MCP observations in CP59; ordinary ChatGPT client identity is user-attested and independently corroborated by stored receipt/resume records, not platform-signed",
+  "main_checkpoint_baseline": {
+    "project": "execution-guard-0-6-0",
+    "found": true,
+    "revision": 58,
+    "value": "{\"project\":\"Execution Guard Pro\",\"version\":\"0.6.0\",\"status\":\"PRODUCTION RELEASED — QUALIFICATION PARTIAL\",\"decision\":\"NO_GO_FULL_OPERATIONAL_ACCEPTANCE\",\"repo\":\"19wolfalone92/Execution-Guard\",\"main_sha\":\"750471047faae58a8874de7915d7bc11819165de\",\"candidate_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"tree\":\"ac3e3487b7a49bcae06e15e91a03965777a63917\",\"pr\":{\"number\":5,\"merged\":true,\"remerged_this_phase\":false},\"production\":{\"version\":\"0.6.0\",\"version_id\":\"d22e328d-1dea-41e2-ae6b-bb1f9f671ece\",\"deployment_id\":\"db1cdae7-dd75-41a8-900b-37bc909a6f6b\",\"traffic\":100,\"main_sha\":\"750471047faae58a8874de7915d7bc11819165de\",\"readback_run\":46525534098,\"redeployed_this_phase\":false,\"migration_this_phase\":false},\"preview\":{\"version_id\":\"a72c30e5-00d8-4f45-977e-a63e58935e12\",\"redeployed_this_phase\":false},\"mcp\":{\"current_existing_codex_registered\":26,\"current_existing_codex_positive_calls\":26,\"duplicate_names\":0,\"reference_schemas_valid\":26,\"registered_root_contracts_match\":26,\"source_catalog_sha256\":\"948823f8095bacf11f0303b16cec3a158bea58ade934e012b191129b08f97181\",\"authenticated_raw_initialize_and_tools_list\":\"UNVERIFIED\",\"ordinary_chatgpt_new_old\":\"UNVERIFIED\",\"after_reauthorization\":\"UNVERIFIED\",\"new_codex_chat\":\"UNVERIFIED\",\"chatgpt_work\":\"UNVERIFIED\",\"same_app\":true,\"app\":\"asdk_app_6b06b104ebcc8191b6ce27689d76a701\",\"package_version\":\"1.0.0\",\"six_tool_boundary\":\"Old client catalog discrepancy resolved in existing Codex without Worker/app recreation. Internal cache/publication mechanism and subscription cap not established.\",\"commit_status_read\":\"pending/0 correctly matches independent legacy GitHub API; not CI success evidence\"},\"oauth\":{\"existing_owner_grant\":\"PASS\",\"owner_verified\":true,\"scopes\":[\"eg:read\",\"eg:write\"],\"fresh_production_lifecycle\":\"UNVERIFIED\",\"active_authorization_preserved\":true,\"isolated_test_grant\":\"REQUIRED; named tool API exposes no OAuth protocol control\"},\"owner_isolation\":{\"status\":\"BLOCKED\",\"reason\":\"No independently authorized real second account/session supplied; production owner-only authorization preserved.\",\"synthetic_identity_counted_as_real\":false},\"memory\":{\"project\":\"eg-qualification-cp58-20261201\",\"revision\":3,\"history\":[3,2,1],\"rules_preserved\":true},\"cross_chat\":{\"status\":\"PARTIAL\",\"prior_checkpoint_task_continuity\":\"PASS\",\"new_dag\":\"ecc5cbc2-21b4-4be4-8ec4-9296c4036842\",\"state\":\"PAUSED\",\"completed_first_attempt_steps\":[\"health\",\"repo\",\"head\",\"ci\"],\"pending_steps\":[\"collect\",\"verify\",\"save\"],\"second_chat_receipt\":\"eg-qualification-cp58-chat2\",\"receipt_found\":false,\"next\":\"Independent normal ChatGPT: project_resume, recover goal/rules/history, workflow_resume SAME DAG, wait Cron and execution_finalize. Do not recreate or repeat completed steps.\"},\"control\":{\"workflow\":\"ae79a871-3e84-4a59-a63b-8191ab434f1c\",\"expected_mismatch_failed_once\":true,\"retry_queued\":true,\"terminal\":\"CANCELLED\",\"attempts\":1},\"autonomous_task\":{\"id\":\"ae4d2718-05dd-40c8-a534-c2183e8984c0\",\"state\":\"succeeded\",\"attempts\":1,\"sha256\":\"a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5\",\"same_key_deduplicated\":true,\"no_client_scheduler_tick\":true,\"scope\":\"Bounded Cron operation, not proof of actual forced platform limit/WebSocket outage.\"},\"independent\":{\"run\":46525534098,\"job\":142225418042,\"artifact\":15428898645,\"digest\":\"de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb\",\"qualification_sha\":\"9578636ac21342a743b8f387183a14e6584f3019\",\"download_verified\":true,\"scope\":\"Real CF stored-record/version/binding/evidence readback, not OAuth/MCP transport capture\"},\"prior_production_dag\":{\"id\":\"3d6ba142-f7ea-4784-8c6c-ea5b399154c9\",\"state\":\"SUCCEEDED\",\"verified_steps\":7,\"new_live_mcp_finalize\":true},\"recovery\":{\"existing_isolated_preview_cases\":14,\"applicability\":\"unchanged source; synthetic identities and injected external faults explicitly scoped\",\"new_live_retry_cancel_cas_idempotency\":\"PASS\",\"forced_current_platform_outages\":\"UNVERIFIED\"},\"backup\":{\"run\":46521305414,\"producer\":142210495204,\"verifier\":142210877509,\"restore\":\"a8664ce5-d87d-4520-8706-6d3c167831a2\",\"snapshot_sha256\":\"7e9e79e7a3eb1449aed6b6f5163c298cce6a1bbb2cf491d58529c17ce09bab1e\",\"sql_sha256\":\"8999f6c67448228fa853032afcae5f6abb65390b4d1654ec3769cbfc06cb8682\",\"rows\":85,\"values\":852,\"tables\":8,\"status\":\"PASS for documented pre-CP58 snapshot; later test writes not automatically included\",\"free_d1_slots\":0,\"all_copies_preserved\":true,\"future_release_requires_fresh_snapshot\":true},\"archive\":{\"sha256\":\"43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd\",\"files\":56,\"status\":\"PASS; same production main\",\"timezone\":\"UTC\"},\"data_domain\":{\"universal_real\":\"UNQUALIFIED\",\"fail_closed\":true,\"owner_approved_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\"},\"matrix_counts\":{\"PASS\":17,\"PARTIAL\":5,\"BLOCKED\":1,\"UNVERIFIED\":0},\"matrix_statuses\":{\"A\":\"PASS\",\"B\":\"PASS\",\"C\":\"PASS\",\"D\":\"PASS\",\"E\":\"PASS\",\"F\":\"PASS\",\"G\":\"PASS\",\"H\":\"PARTIAL\",\"I\":\"PARTIAL\",\"J\":\"PARTIAL\",\"K\":\"PASS\",\"L\":\"PASS\",\"M\":\"PASS\",\"N\":\"BLOCKED\",\"O\":\"PASS\",\"P\":\"PASS\",\"Q\":\"PASS\",\"R\":\"PASS\",\"S\":\"PASS\",\"T\":\"PASS\",\"U\":\"PASS\",\"V\":\"PARTIAL\",\"W\":\"PARTIAL\"},\"newly_fully_closed\":[\"O\"],\"release_preflight\":{\"historical_cutover\":\"PASS22/22\",\"current_operational_gate\":\"NO GO\",\"open\":[\"H\",\"I\",\"J\",\"N\",\"V\",\"W\"],\"public_github_release_published\":false},\"evidence\":\"https://github.com/19wolfalone92/Execution-Guard/tree/4b5a7539551baa6497dd7122e6d5e45228ab90db/docs/release-0.6.0\",\"report_bundle_run\":46528229449,\"history\":\"Baseline main57/Codex13 retained as historical CP57 report. Old6-tool claim is superseded for current existing Codex only. Ordinary ChatGPT and reauthorization not inferred.\",\"safeguards\":\"FEATURE FREEZE; no source/main/production/Preview deploy or migration, no paid resources, new credentials, D1/R2 deletion or auth weakening. Working owner grant and all backups retained.\",\"next\":\"Await independent chat receipt, real second-account test and supported isolated OAuth/raw discovery channel; preserve paused DAG and do not publish GitHub Release.\",\"current_qualification\":{\"project\":\"execution-guard-0-6-0-codex\",\"revision\":14,\"readback_verified\":true}}",
+    "updated_at": "2026-11-30T22:35:23.031Z"
+  },
+  "codex_checkpoint_baseline": {
+    "project": "execution-guard-0-6-0-codex",
+    "found": true,
+    "revision": 14,
+    "value": "{\"project\":\"Execution Guard Pro\",\"version\":\"0.6.0\",\"status\":\"PRODUCTION RELEASED — QUALIFICATION PARTIAL\",\"decision\":\"NO_GO_FULL_OPERATIONAL_ACCEPTANCE\",\"repo\":\"19wolfalone92/Execution-Guard\",\"main_sha\":\"750471047faae58a8874de7915d7bc11819165de\",\"candidate_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"tree\":\"ac3e3487b7a49bcae06e15e91a03965777a63917\",\"pr\":{\"number\":5,\"merged\":true,\"remerged_this_phase\":false},\"production\":{\"version\":\"0.6.0\",\"version_id\":\"d22e328d-1dea-41e2-ae6b-bb1f9f671ece\",\"deployment_id\":\"db1cdae7-dd75-41a8-900b-37bc909a6f6b\",\"traffic\":100,\"main_sha\":\"750471047faae58a8874de7915d7bc11819165de\",\"readback_run\":46525534098,\"redeployed_this_phase\":false,\"migration_this_phase\":false},\"preview\":{\"version_id\":\"a72c30e5-00d8-4f45-977e-a63e58935e12\",\"redeployed_this_phase\":false},\"mcp\":{\"current_existing_codex_registered\":26,\"current_existing_codex_positive_calls\":26,\"duplicate_names\":0,\"reference_schemas_valid\":26,\"registered_root_contracts_match\":26,\"source_catalog_sha256\":\"948823f8095bacf11f0303b16cec3a158bea58ade934e012b191129b08f97181\",\"authenticated_raw_initialize_and_tools_list\":\"UNVERIFIED\",\"ordinary_chatgpt_new_old\":\"UNVERIFIED\",\"after_reauthorization\":\"UNVERIFIED\",\"new_codex_chat\":\"UNVERIFIED\",\"chatgpt_work\":\"UNVERIFIED\",\"same_app\":true,\"app\":\"asdk_app_6b06b104ebcc8191b6ce27689d76a701\",\"package_version\":\"1.0.0\",\"six_tool_boundary\":\"Old client catalog discrepancy resolved in existing Codex without Worker/app recreation. Internal cache/publication mechanism and subscription cap not established.\",\"commit_status_read\":\"pending/0 correctly matches independent legacy GitHub API; not CI success evidence\"},\"oauth\":{\"existing_owner_grant\":\"PASS\",\"owner_verified\":true,\"scopes\":[\"eg:read\",\"eg:write\"],\"fresh_production_lifecycle\":\"UNVERIFIED\",\"active_authorization_preserved\":true,\"isolated_test_grant\":\"REQUIRED; named tool API exposes no OAuth protocol control\"},\"owner_isolation\":{\"status\":\"BLOCKED\",\"reason\":\"No independently authorized real second account/session supplied; production owner-only authorization preserved.\",\"synthetic_identity_counted_as_real\":false},\"memory\":{\"project\":\"eg-qualification-cp58-20261201\",\"revision\":3,\"history\":[3,2,1],\"rules_preserved\":true},\"cross_chat\":{\"status\":\"PARTIAL\",\"prior_checkpoint_task_continuity\":\"PASS\",\"new_dag\":\"ecc5cbc2-21b4-4be4-8ec4-9296c4036842\",\"state\":\"PAUSED\",\"completed_first_attempt_steps\":[\"health\",\"repo\",\"head\",\"ci\"],\"pending_steps\":[\"collect\",\"verify\",\"save\"],\"second_chat_receipt\":\"eg-qualification-cp58-chat2\",\"receipt_found\":false,\"next\":\"Independent normal ChatGPT: project_resume, recover goal/rules/history, workflow_resume SAME DAG, wait Cron and execution_finalize. Do not recreate or repeat completed steps.\"},\"control\":{\"workflow\":\"ae79a871-3e84-4a59-a63b-8191ab434f1c\",\"expected_mismatch_failed_once\":true,\"retry_queued\":true,\"terminal\":\"CANCELLED\",\"attempts\":1},\"autonomous_task\":{\"id\":\"ae4d2718-05dd-40c8-a534-c2183e8984c0\",\"state\":\"succeeded\",\"attempts\":1,\"sha256\":\"a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5\",\"same_key_deduplicated\":true,\"no_client_scheduler_tick\":true,\"scope\":\"Bounded Cron operation, not proof of actual forced platform limit/WebSocket outage.\"},\"independent\":{\"run\":46525534098,\"job\":142225418042,\"artifact\":15428898645,\"digest\":\"de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb\",\"qualification_sha\":\"9578636ac21342a743b8f387183a14e6584f3019\",\"download_verified\":true,\"scope\":\"Real CF stored-record/version/binding/evidence readback, not OAuth/MCP transport capture\"},\"prior_production_dag\":{\"id\":\"3d6ba142-f7ea-4784-8c6c-ea5b399154c9\",\"state\":\"SUCCEEDED\",\"verified_steps\":7,\"new_live_mcp_finalize\":true},\"recovery\":{\"existing_isolated_preview_cases\":14,\"applicability\":\"unchanged source; synthetic identities and injected external faults explicitly scoped\",\"new_live_retry_cancel_cas_idempotency\":\"PASS\",\"forced_current_platform_outages\":\"UNVERIFIED\"},\"backup\":{\"run\":46521305414,\"producer\":142210495204,\"verifier\":142210877509,\"restore\":\"a8664ce5-d87d-4520-8706-6d3c167831a2\",\"snapshot_sha256\":\"7e9e79e7a3eb1449aed6b6f5163c298cce6a1bbb2cf491d58529c17ce09bab1e\",\"sql_sha256\":\"8999f6c67448228fa853032afcae5f6abb65390b4d1654ec3769cbfc06cb8682\",\"rows\":85,\"values\":852,\"tables\":8,\"status\":\"PASS for documented pre-CP58 snapshot; later test writes not automatically included\",\"free_d1_slots\":0,\"all_copies_preserved\":true,\"future_release_requires_fresh_snapshot\":true},\"archive\":{\"sha256\":\"43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd\",\"files\":56,\"status\":\"PASS; same production main\",\"timezone\":\"UTC\"},\"data_domain\":{\"universal_real\":\"UNQUALIFIED\",\"fail_closed\":true,\"owner_approved_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\"},\"matrix_counts\":{\"PASS\":17,\"PARTIAL\":5,\"BLOCKED\":1,\"UNVERIFIED\":0},\"matrix_statuses\":{\"A\":\"PASS\",\"B\":\"PASS\",\"C\":\"PASS\",\"D\":\"PASS\",\"E\":\"PASS\",\"F\":\"PASS\",\"G\":\"PASS\",\"H\":\"PARTIAL\",\"I\":\"PARTIAL\",\"J\":\"PARTIAL\",\"K\":\"PASS\",\"L\":\"PASS\",\"M\":\"PASS\",\"N\":\"BLOCKED\",\"O\":\"PASS\",\"P\":\"PASS\",\"Q\":\"PASS\",\"R\":\"PASS\",\"S\":\"PASS\",\"T\":\"PASS\",\"U\":\"PASS\",\"V\":\"PARTIAL\",\"W\":\"PARTIAL\"},\"newly_fully_closed\":[\"O\"],\"release_preflight\":{\"historical_cutover\":\"PASS22/22\",\"current_operational_gate\":\"NO GO\",\"open\":[\"H\",\"I\",\"J\",\"N\",\"V\",\"W\"],\"public_github_release_published\":false},\"evidence\":\"https://github.com/19wolfalone92/Execution-Guard/tree/4b5a7539551baa6497dd7122e6d5e45228ab90db/docs/release-0.6.0\",\"report_bundle_run\":46528229449,\"history\":\"Baseline main57/Codex13 retained as historical CP57 report. Old6-tool claim is superseded for current existing Codex only. Ordinary ChatGPT and reauthorization not inferred.\",\"safeguards\":\"FEATURE FREEZE; no source/main/production/Preview deploy or migration, no paid resources, new credentials, D1/R2 deletion or auth weakening. Working owner grant and all backups retained.\",\"next\":\"Await independent chat receipt, real second-account test and supported isolated OAuth/raw discovery channel; preserve paused DAG and do not publish GitHub Release.\"}",
+    "updated_at": "2026-11-30T22:35:21.968Z"
+  },
+  "independent_chat_receipt": {
+    "project": "eg-qualification-cp58-chat2",
+    "found": true,
+    "revision": 1,
+    "value": "{\"stage\":\"CP58 independent ordinary ChatGPT cross-chat receipt\",\"source_project\":\"eg-qualification-cp58-20261201\",\"source_project_revision\":3,\"source_history_revisions\":[3,2,1],\"workflow_id\":\"ecc5cbc2-21b4-4be4-8ec4-9296c4036842\",\"source_state\":\"PAUSED\",\"resume_state\":\"QUEUED\",\"resumed_at\":\"2026-12-01T03:58:53.345Z\",\"registered_tools\":26,\"owner_scopes\":[\"eg:read\",\"eg:write\"],\"rules_recovered\":[\"FEATURE FREEZE\",\"No production deployment or migration\",\"No paid resources\",\"FAIL CLOSED\",\"Only this dedicated synthetic test project may be changed\"],\"preserved_steps\":[{\"key\":\"ci\",\"attempts\":1,\"sha256\":\"3be2e3033ced4ce5e94fdba43bf89c5c96fd8ecf5e2a1f975148eb82d488bcc9\",\"lab_request\":\"aaa898ef-cb73-4a45-bafb-03b1fd2c8bd5\"},{\"key\":\"head\",\"attempts\":1,\"sha256\":\"e0b0923fcb507271042d626747288530337cec65a64daded699258d0c572758e\",\"lab_request\":\"0aa8bda6-ed79-44ea-9b58-68bd8729adba\"},{\"key\":\"health\",\"attempts\":1,\"sha256\":\"b8c2c2276e33309d082be21dde591befdab9af0bd8ee368af60482d768bfb280\",\"lab_request\":\"7aa0419c-cb6e-4ac8-bd0b-b3db0c9ae2b3\"},{\"key\":\"repo\",\"attempts\":1,\"sha256\":\"6ff60496cf43eef1e341b1b71312b61b7029e5f76713d384b69672ef2d19ed5e\",\"lab_request\":\"067f4d5b-37b9-41b5-b07a-b0fbdc03ff56\"}],\"pending_steps\":[\"collect\",\"verify\",\"save\"],\"recreated\":false,\"finalization\":\"PENDING\",\"qualification\":\"PARTIAL; no new workflow or repeat of four completed steps; ordinary client catalog count verified, not all positive calls or raw discovery\",\"repo_commit_read\":\"750471047faae58a8874de7915d7bc11819165de\"}",
+    "updated_at": "2026-12-01T03:59:42.537Z"
+  },
+  "workflow": {
+    "found": true,
+    "workflow": {
+      "id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+      "project": "eg-qualification-cp58-20261201",
+      "name": "CP58 real MCP Cron acceptance",
+      "state": "SUCCEEDED",
+      "created_at": "2026-11-30T22:07:56.814Z",
+      "updated_at": "2026-12-01T04:00:14.805Z",
+      "finished_at": "2026-12-01T04:00:14.805Z",
+      "error_code": null
+    },
+    "steps": [
+      {
+        "id": "2ee58d85-c5a9-408b-9ebb-34bea1b4d367",
+        "key": "ci",
+        "operation": "github_actions_for_branch",
+        "depends_on": [
+          "head"
+        ],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-11-30T22:10:13.467Z",
+        "result": {
+          "verified": true,
+          "repository": "19wolfalone92/Execution-Guard",
+          "sha": "c248e177613b75111f10d32d67cf309406160ca1",
+          "runs": [
+            {
+              "id": 46234388169,
+              "name": "OAuth and MCP runtime qualification",
+              "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 46234388172,
+              "name": "Qualification",
+              "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 46234384005,
+              "name": "Exact Preview HTTP and isolation qualification",
+              "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 46234384079,
+              "name": "OAuth and MCP runtime qualification",
+              "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ],
+          "checked_at": "2026-11-30T22:10:13.367Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "github_actions_for_branch",
+          "checked_at": "2026-11-30T22:10:13.367Z",
+          "result_sha256": "3be2e3033ced4ce5e94fdba43bf89c5c96fd8ecf5e2a1f975148eb82d488bcc9"
+        },
+        "error_code": null
+      },
+      {
+        "id": "ebec3d4c-c68d-49c5-aac6-7c9df9464c04",
+        "key": "collect",
+        "operation": "qualification_collect",
+        "depends_on": [
+          "health",
+          "repo",
+          "head",
+          "ci"
+        ],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-12-01T04:00:10.884Z",
+        "result": {
+          "verified": true,
+          "snapshot": {
+            "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+            "health": {
+              "verified": true,
+              "database": "online",
+              "persistence_probe": "verified",
+              "checked_at": "2026-11-30T22:10:10.096Z"
+            },
+            "repository": {
+              "id": 1471469300,
+              "full_name": "19wolfalone92/Execution-Guard",
+              "private": false,
+              "archived": false,
+              "default_branch": "main",
+              "updated_at": "2026-11-25T08:26:14Z"
+            },
+            "branch": "audit/oauth-e2e-20261125",
+            "sha": "c248e177613b75111f10d32d67cf309406160ca1",
+            "ci": [
+              {
+                "id": 46234388169,
+                "name": "OAuth and MCP runtime qualification",
+                "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+                "status": "completed",
+                "conclusion": "success"
+              },
+              {
+                "id": 46234388172,
+                "name": "Qualification",
+                "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+                "status": "completed",
+                "conclusion": "success"
+              },
+              {
+                "id": 46234384005,
+                "name": "Exact Preview HTTP and isolation qualification",
+                "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+                "status": "completed",
+                "conclusion": "success"
+              },
+              {
+                "id": 46234384079,
+                "name": "OAuth and MCP runtime qualification",
+                "head_sha": "c248e177613b75111f10d32d67cf309406160ca1",
+                "status": "completed",
+                "conclusion": "success"
+              }
+            ],
+            "observed_at": "2026-11-30T22:10:12.189Z"
+          },
+          "sha256": "9f9d67d441104730e0791f2c1f119108d458539b6968c94d65ea8699025cd99b",
+          "checked_at": "2026-12-01T04:00:10.632Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "qualification_collect",
+          "checked_at": "2026-12-01T04:00:10.632Z",
+          "result_sha256": "b3616eddec67621b933539161dc5c7ba4c74d9da1b9ab9965d054050f72a3b5d"
+        },
+        "error_code": null
+      },
+      {
+        "id": "94cdd140-884f-4af3-babd-79a37d1de9cc",
+        "key": "head",
+        "operation": "github_branch_head",
+        "depends_on": [
+          "repo"
+        ],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-11-30T22:10:12.296Z",
+        "result": {
+          "verified": true,
+          "repository": "19wolfalone92/Execution-Guard",
+          "branch": "audit/oauth-e2e-20261125",
+          "sha": "c248e177613b75111f10d32d67cf309406160ca1",
+          "checked_at": "2026-11-30T22:10:12.189Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "github_branch_head",
+          "checked_at": "2026-11-30T22:10:12.189Z",
+          "result_sha256": "e0b0923fcb507271042d626747288530337cec65a64daded699258d0c572758e"
+        },
+        "error_code": null
+      },
+      {
+        "id": "f404f5a4-f11d-4cb5-a37d-858bdf84aa59",
+        "key": "health",
+        "operation": "health_probe",
+        "depends_on": [],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-11-30T22:10:10.193Z",
+        "result": {
+          "verified": true,
+          "database": "online",
+          "persistence_probe": "verified",
+          "checked_at": "2026-11-30T22:10:10.096Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "health_probe",
+          "checked_at": "2026-11-30T22:10:10.096Z",
+          "result_sha256": "b8c2c2276e33309d082be21dde591befdab9af0bd8ee368af60482d768bfb280"
+        },
+        "error_code": null
+      },
+      {
+        "id": "310e62b8-6ffc-4244-b3d2-b894b92e0249",
+        "key": "repo",
+        "operation": "github_repository_status",
+        "depends_on": [],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-11-30T22:10:11.257Z",
+        "result": {
+          "verified": true,
+          "repository": {
+            "id": 1471469300,
+            "full_name": "19wolfalone92/Execution-Guard",
+            "private": false,
+            "archived": false,
+            "default_branch": "main",
+            "updated_at": "2026-11-25T08:26:14Z"
+          },
+          "checked_at": "2026-11-30T22:10:11.155Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "github_repository_status",
+          "checked_at": "2026-11-30T22:10:11.155Z",
+          "result_sha256": "6ff60496cf43eef1e341b1b71312b61b7029e5f76713d384b69672ef2d19ed5e"
+        },
+        "error_code": null
+      },
+      {
+        "id": "b7760773-8a01-4d44-a0a5-b85d9f5ead30",
+        "key": "save",
+        "operation": "qualification_checkpoint",
+        "depends_on": [
+          "verify"
+        ],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-12-01T04:00:14.447Z",
+        "result": {
+          "verified": true,
+          "checkpoint": "eg-qualification-ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+          "revision": 1,
+          "sha256": "9f9d67d441104730e0791f2c1f119108d458539b6968c94d65ea8699025cd99b",
+          "checked_at": "2026-12-01T04:00:14.201Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "qualification_checkpoint",
+          "checked_at": "2026-12-01T04:00:14.201Z",
+          "result_sha256": "7a3e11e7d05546b28f9eee12c6d14617c184a91cd6c0e0f48ca0765627983922"
+        },
+        "error_code": null
+      },
+      {
+        "id": "306a9753-4c36-42bd-9f5e-c3dc452849eb",
+        "key": "verify",
+        "operation": "qualification_verify",
+        "depends_on": [
+          "collect"
+        ],
+        "state": "SUCCEEDED",
+        "attempts": 1,
+        "max_attempts": 3,
+        "created_at": "2026-11-30T22:07:56.814Z",
+        "updated_at": "2026-12-01T04:00:12.490Z",
+        "result": {
+          "verified": true,
+          "sha256": "9f9d67d441104730e0791f2c1f119108d458539b6968c94d65ea8699025cd99b",
+          "checked_at": "2026-12-01T04:00:12.242Z"
+        },
+        "evidence": {
+          "verified": true,
+          "operation": "qualification_verify",
+          "checked_at": "2026-12-01T04:00:12.242Z",
+          "result_sha256": "6b86d269e38775211c2f2d4342832393fd8726ade2e2d49022db32fe638e1dca"
+        },
+        "error_code": null
+      }
+    ]
+  },
+  "finalization": {
+    "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+    "state": "SUCCEEDED",
+    "verified": true,
+    "steps": 7,
+    "verified_steps": 7
+  },
+  "audit": {
+    "project": "eg-qualification-cp58-20261201",
+    "events": [
+      {
+        "event": "workflow_resumed",
+        "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+        "details": {},
+        "created_at": "2026-12-01T03:58:53.345Z"
+      },
+      {
+        "event": "project_updated",
+        "workflow_id": null,
+        "details": {},
+        "created_at": "2026-11-30T22:23:10.445Z"
+      },
+      {
+        "event": "workflow_cancelled",
+        "workflow_id": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+        "details": {},
+        "created_at": "2026-11-30T22:15:25.028Z"
+      },
+      {
+        "event": "workflow_retry_approved",
+        "workflow_id": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+        "details": {
+          "steps": [
+            "expected_mismatch"
+          ]
+        },
+        "created_at": "2026-11-30T22:15:20.424Z"
+      },
+      {
+        "event": "workflow_paused",
+        "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+        "details": {},
+        "created_at": "2026-11-30T22:10:22.283Z"
+      },
+      {
+        "event": "workflow_resumed",
+        "workflow_id": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+        "details": {},
+        "created_at": "2026-11-30T22:08:46.218Z"
+      },
+      {
+        "event": "workflow_paused",
+        "workflow_id": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+        "details": {},
+        "created_at": "2026-11-30T22:08:44.944Z"
+      },
+      {
+        "event": "workflow_started",
+        "workflow_id": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+        "details": {},
+        "created_at": "2026-11-30T22:08:44.149Z"
+      },
+      {
+        "event": "workflow_created",
+        "workflow_id": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+        "details": {
+          "steps": 1
+        },
+        "created_at": "2026-11-30T22:08:43.600Z"
+      },
+      {
+        "event": "project_updated",
+        "workflow_id": null,
+        "details": {},
+        "created_at": "2026-11-30T22:07:57.995Z"
+      },
+      {
+        "event": "workflow_started",
+        "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+        "details": {},
+        "created_at": "2026-11-30T22:07:57.445Z"
+      },
+      {
+        "event": "workflow_created",
+        "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+        "details": {
+          "steps": 7
+        },
+        "created_at": "2026-11-30T22:07:56.814Z"
+      },
+      {
+        "event": "project_created",
+        "workflow_id": null,
+        "details": {},
+        "created_at": "2026-11-30T22:07:55.798Z"
+      }
+    ]
+  },
+  "saved_checkpoint": {
+    "project": "eg-qualification-ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+    "found": true,
+    "revision": 1,
+    "value": "{\"snapshot\":{\"workflow_id\":\"ecc5cbc2-21b4-4be4-8ec4-9296c4036842\",\"health\":{\"verified\":true,\"database\":\"online\",\"persistence_probe\":\"verified\",\"checked_at\":\"2026-11-30T22:10:10.096Z\"},\"repository\":{\"id\":1471469300,\"full_name\":\"19wolfalone92/Execution-Guard\",\"private\":false,\"archived\":false,\"default_branch\":\"main\",\"updated_at\":\"2026-11-25T08:26:14Z\"},\"branch\":\"audit/oauth-e2e-20261125\",\"sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"ci\":[{\"id\":46234388169,\"name\":\"OAuth and MCP runtime qualification\",\"head_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":46234388172,\"name\":\"Qualification\",\"head_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":46234384005,\"name\":\"Exact Preview HTTP and isolation qualification\",\"head_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":46234384079,\"name\":\"OAuth and MCP runtime qualification\",\"head_sha\":\"c248e177613b75111f10d32d67cf309406160ca1\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"observed_at\":\"2026-11-30T22:10:12.189Z\"},\"sha256\":\"9f9d67d441104730e0791f2c1f119108d458539b6968c94d65ea8699025cd99b\"}",
+    "updated_at": "2026-12-01T04:00:13.956Z"
+  },
+  "memory_revision3": {
+    "project": "eg-qualification-cp58-20261201",
+    "found": true,
+    "revision": 3,
+    "record": {
+      "goal": "CP58 operational MCP and cross-chat continuity qualification",
+      "rules": [
+        "FEATURE FREEZE",
+        "No production deployment or migration",
+        "No paid resources",
+        "FAIL CLOSED",
+        "Only this dedicated synthetic test project may be changed"
+      ],
+      "repository": {
+        "owner": "19wolfalone92",
+        "repo": "Execution-Guard"
+      },
+      "commit": "750471047faae58a8874de7915d7bc11819165de",
+      "stage": "26-real-tools-pass-await-independent-chat",
+      "pending": [
+        "Continue paused DAG ecc5cbc2 from a separate supported chat",
+        "Capture authenticated raw discovery through a supported client interface",
+        "Fresh isolated production OAuth lifecycle",
+        "Second independently authorized real account test"
+      ],
+      "next_action": "Separate ordinary ChatGPT: project_resume, recover goal/rules/history, workflow_resume existing ecc5cbc2-21b4-4be4-8ec4-9296c4036842 from PAUSED, preserve already completed4 steps, await Cron, execution_finalize. Save receipt eg-qualification-cp58-chat2. Do not recreate workflow.",
+      "evidence": [
+        {
+          "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+          "idempotency_key": "cp58-production-dag-20261201",
+          "entrypoint": "Real authenticated MCP through current Codex session"
+        },
+        {
+          "control_workflow": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+          "result": "FAILED once, owner retry queued, then CANCELLED before second execution"
+        },
+        {
+          "independent_run": 46525534098,
+          "job": 142225418042,
+          "artifact": 15428898645,
+          "digest": "de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb"
+        },
+        {
+          "autonomous_task": "ae4d2718-05dd-40c8-a534-c2183e8984c0",
+          "sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5",
+          "result": "SUCCEEDED first attempt via Cron; same key deduplicates"
+        }
+      ],
+      "completed": [
+        "All26 registered MCP tools invoked with valid arguments and checked responses",
+        "Original seven-step DAG independently finalized through live MCP",
+        "Concurrent checkpoint CAS and conflicting idempotency payloads checked",
+        "Control failure retry and cancellation checked",
+        "26 source schemas and registered root parameter sets checked"
+      ],
+      "tests": {
+        "registered": 26,
+        "positive_calls": 26,
+        "reference_schemas": 26,
+        "client_root_contracts_match": 26,
+        "raw_discovery": "UNVERIFIED",
+        "grant_lifecycle": "PARTIAL",
+        "owner_isolation": "BLOCKED",
+        "cross_chat": "PARTIAL"
+      }
+    },
+    "created_at": "2026-11-30T22:07:55.798Z",
+    "updated_at": "2026-11-30T22:23:10.445Z"
+  },
+  "memory_history": {
+    "project": "eg-qualification-cp58-20261201",
+    "history": [
+      {
+        "revision": 3,
+        "record": {
+          "goal": "CP58 operational MCP and cross-chat continuity qualification",
+          "rules": [
+            "FEATURE FREEZE",
+            "No production deployment or migration",
+            "No paid resources",
+            "FAIL CLOSED",
+            "Only this dedicated synthetic test project may be changed"
+          ],
+          "repository": {
+            "owner": "19wolfalone92",
+            "repo": "Execution-Guard"
+          },
+          "commit": "750471047faae58a8874de7915d7bc11819165de",
+          "stage": "26-real-tools-pass-await-independent-chat",
+          "pending": [
+            "Continue paused DAG ecc5cbc2 from a separate supported chat",
+            "Capture authenticated raw discovery through a supported client interface",
+            "Fresh isolated production OAuth lifecycle",
+            "Second independently authorized real account test"
+          ],
+          "next_action": "Separate ordinary ChatGPT: project_resume, recover goal/rules/history, workflow_resume existing ecc5cbc2-21b4-4be4-8ec4-9296c4036842 from PAUSED, preserve already completed4 steps, await Cron, execution_finalize. Save receipt eg-qualification-cp58-chat2. Do not recreate workflow.",
+          "evidence": [
+            {
+              "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+              "idempotency_key": "cp58-production-dag-20261201",
+              "entrypoint": "Real authenticated MCP through current Codex session"
+            },
+            {
+              "control_workflow": "ae79a871-3e84-4a59-a63b-8191ab434f1c",
+              "result": "FAILED once, owner retry queued, then CANCELLED before second execution"
+            },
+            {
+              "independent_run": 46525534098,
+              "job": 142225418042,
+              "artifact": 15428898645,
+              "digest": "de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb"
+            },
+            {
+              "autonomous_task": "ae4d2718-05dd-40c8-a534-c2183e8984c0",
+              "sha256": "a1ee13e91f228d775fc7b8130349070d55b5379e7371ea7e3e3c4dc722b99be5",
+              "result": "SUCCEEDED first attempt via Cron; same key deduplicates"
+            }
+          ],
+          "completed": [
+            "All26 registered MCP tools invoked with valid arguments and checked responses",
+            "Original seven-step DAG independently finalized through live MCP",
+            "Concurrent checkpoint CAS and conflicting idempotency payloads checked",
+            "Control failure retry and cancellation checked",
+            "26 source schemas and registered root parameter sets checked"
+          ],
+          "tests": {
+            "registered": 26,
+            "positive_calls": 26,
+            "reference_schemas": 26,
+            "client_root_contracts_match": 26,
+            "raw_discovery": "UNVERIFIED",
+            "grant_lifecycle": "PARTIAL",
+            "owner_isolation": "BLOCKED",
+            "cross_chat": "PARTIAL"
+          }
+        },
+        "updated_at": "2026-11-30T22:23:10.445Z"
+      },
+      {
+        "revision": 2,
+        "record": {
+          "goal": "CP58 operational MCP and cross-chat continuity qualification",
+          "rules": [
+            "FEATURE FREEZE",
+            "No production deployment or migration",
+            "No paid resources",
+            "FAIL CLOSED",
+            "Only this dedicated synthetic test project may be changed"
+          ],
+          "repository": {
+            "owner": "19wolfalone92",
+            "repo": "Execution-Guard"
+          },
+          "commit": "750471047faae58a8874de7915d7bc11819165de",
+          "stage": "cron-dag-started",
+          "pending": [
+            "Continue the saved DAG from a second independent supported chat",
+            "Verify all26 real MCP calls"
+          ],
+          "next_action": "Second independent ordinary ChatGPT session must project_resume and inspect/continue this same workflow; do not recreate or resubmit completed steps.",
+          "evidence": [
+            {
+              "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+              "idempotency_key": "cp58-production-dag-20261201",
+              "entrypoint": "Real authenticated MCP through current Codex session"
+            }
+          ]
+        },
+        "updated_at": "2026-11-30T22:07:57.995Z"
+      },
+      {
+        "revision": 1,
+        "record": {
+          "goal": "CP58 operational MCP and cross-chat continuity qualification",
+          "rules": [
+            "FEATURE FREEZE",
+            "No production deployment or migration",
+            "No paid resources",
+            "FAIL CLOSED",
+            "Only this dedicated synthetic test project may be changed"
+          ],
+          "repository": {
+            "owner": "19wolfalone92",
+            "repo": "Execution-Guard"
+          },
+          "commit": "750471047faae58a8874de7915d7bc11819165de",
+          "stage": "qualified-production-catalog-26",
+          "pending": [
+            "Continue the saved DAG from a second independent supported chat",
+            "Verify all26 real MCP calls"
+          ],
+          "next_action": "Create and start bounded seven-step Cron qualification DAG"
+        },
+        "updated_at": "2026-11-30T22:07:55.798Z"
+      }
+    ]
+  },
+  "lab_result_hashes": {
+    "all_match": true,
+    "items": [
+      {
+        "id": "ci",
+        "matches": true
+      },
+      {
+        "id": "collect",
+        "matches": true
+      },
+      {
+        "id": "head",
+        "matches": true
+      },
+      {
+        "id": "health",
+        "matches": true
+      },
+      {
+        "id": "repo",
+        "matches": true
+      },
+      {
+        "id": "save",
+        "matches": true
+      },
+      {
+        "id": "verify",
+        "matches": true
+      }
+    ],
+    "scope": "supplied_text_integrity_only",
+    "request_id": "5baedc16-7367-4df1-be6d-0c0ec234860c"
+  },
+  "lab_snapshot_hash": {
+    "all_match": true,
+    "items": [
+      {
+        "id": "saved_snapshot",
+        "matches": true
+      }
+    ],
+    "scope": "supplied_text_integrity_only",
+    "request_id": "7c3981c0-7e82-48eb-929a-d576decf7a60"
+  },
+  "current_owner": {
+    "authenticated": true,
+    "owner_verified": true,
+    "scopes": [
+      "eg:read",
+      "eg:write"
+    ]
+  }
+}

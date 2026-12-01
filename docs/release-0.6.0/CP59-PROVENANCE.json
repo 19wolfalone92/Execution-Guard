@@ -1,0 +1,148 @@
+{
+  "scope": "CP59 corroboration provenance; GitHub workflow independently reads remote D1; Lab verifies supplied result text. Neither signs the identity of the external ChatGPT session.",
+  "repository": "19wolfalone92/Execution-Guard",
+  "runtime_sha": "750471047faae58a8874de7915d7bc11819165de",
+  "qualification_sha": "691e33d25592cec5911dff736c7908c86be83712",
+  "workflow_path": ".github/workflows/cp59-readback.yml",
+  "run_id": 46576090656,
+  "job_id": 142398824646,
+  "artifact_id": 15451564787,
+  "artifact_sha256": "447fc72b8e3569629e6e03492d431a5fd5526f4a23033b564e519695e0ae696d",
+  "artifact_created_at": "2026-12-01T04:29:34Z",
+  "downloaded_and_digest_crc_member_verified": true,
+  "receipt": {
+    "project": "eg-qualification-cp58-chat2",
+    "revision": 1,
+    "owner_attested_client": "ordinary ChatGPT",
+    "registered_tools": 26,
+    "source_memory_revision": 3,
+    "history": [
+      3,
+      2,
+      1
+    ],
+    "resumed_at": "2026-12-01T03:58:53.345Z"
+  },
+  "workflow": {
+    "id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+    "state": "SUCCEEDED",
+    "finished_at": "2026-12-01T04:00:14.805Z",
+    "all_attempts": 1,
+    "result_hashes": [
+      {
+        "key": "ci",
+        "result_sha256": "3be2e3033ced4ce5e94fdba43bf89c5c96fd8ecf5e2a1f975148eb82d488bcc9",
+        "updated_at": "2026-11-30T22:10:13.467Z"
+      },
+      {
+        "key": "collect",
+        "result_sha256": "b3616eddec67621b933539161dc5c7ba4c74d9da1b9ab9965d054050f72a3b5d",
+        "updated_at": "2026-12-01T04:00:10.884Z"
+      },
+      {
+        "key": "head",
+        "result_sha256": "e0b0923fcb507271042d626747288530337cec65a64daded699258d0c572758e",
+        "updated_at": "2026-11-30T22:10:12.296Z"
+      },
+      {
+        "key": "health",
+        "result_sha256": "b8c2c2276e33309d082be21dde591befdab9af0bd8ee368af60482d768bfb280",
+        "updated_at": "2026-11-30T22:10:10.193Z"
+      },
+      {
+        "key": "repo",
+        "result_sha256": "6ff60496cf43eef1e341b1b71312b61b7029e5f76713d384b69672ef2d19ed5e",
+        "updated_at": "2026-11-30T22:10:11.257Z"
+      },
+      {
+        "key": "save",
+        "result_sha256": "7a3e11e7d05546b28f9eee12c6d14617c184a91cd6c0e0f48ca0765627983922",
+        "updated_at": "2026-12-01T04:00:14.447Z"
+      },
+      {
+        "key": "verify",
+        "result_sha256": "6b86d269e38775211c2f2d4342832393fd8726ade2e2d49022db32fe638e1dca",
+        "updated_at": "2026-12-01T04:00:12.490Z"
+      }
+    ],
+    "first_four_unchanged": true,
+    "recreated": false,
+    "resume_events": 1,
+    "idempotency_rows": 1
+  },
+  "finalization": {
+    "workflow_id": "ecc5cbc2-21b4-4be4-8ec4-9296c4036842",
+    "state": "SUCCEEDED",
+    "verified": true,
+    "steps": 7,
+    "verified_steps": 7
+  },
+  "lab": {
+    "all_match": true,
+    "items": [
+      {
+        "id": "ci",
+        "matches": true
+      },
+      {
+        "id": "collect",
+        "matches": true
+      },
+      {
+        "id": "head",
+        "matches": true
+      },
+      {
+        "id": "health",
+        "matches": true
+      },
+      {
+        "id": "repo",
+        "matches": true
+      },
+      {
+        "id": "save",
+        "matches": true
+      },
+      {
+        "id": "verify",
+        "matches": true
+      }
+    ],
+    "scope": "supplied_text_integrity_only",
+    "request_id": "5baedc16-7367-4df1-be6d-0c0ec234860c"
+  },
+  "saved_snapshot_lab": {
+    "all_match": true,
+    "items": [
+      {
+        "id": "saved_snapshot",
+        "matches": true
+      }
+    ],
+    "scope": "supplied_text_integrity_only",
+    "request_id": "7c3981c0-7e82-48eb-929a-d576decf7a60"
+  },
+  "memory_after_finalization": {
+    "revision": 4,
+    "stage": "cross-chat-finalized-7-of-7"
+  },
+  "stale_chat2_revision_cas": {
+    "error_code": "INVALID_ARGUMENT"
+  },
+  "completeness": {
+    "missing": [],
+    "unexpected": [],
+    "not_passed": [
+      "H",
+      "I",
+      "J",
+      "N",
+      "W"
+    ],
+    "declared_complete": false,
+    "scope": "supplied_statuses_not_independent_proof",
+    "request_id": "2fef13ef-65e7-4269-8423-d2a8cd9311cb"
+  },
+  "no_runtime_deploy_merge_migration_or_paid_resources": true
+}

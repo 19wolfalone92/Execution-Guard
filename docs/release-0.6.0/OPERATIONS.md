@@ -35,9 +35,9 @@ Deployment ID: `db1cdae7-dd75-41a8-900b-37bc909a6f6b`, traffic 100%.
 
 ## Клиентская активация — CP58
 
-В текущей ранее созданной сессии Codex доступны26 инструментов; все26 реально вызваны. Повторять Update tools для этой сессии не требуется. App ID, endpoint, OAuth и package1.0.0 сохранены. Полная доступность в ordinary ChatGPT новых/старых чатах и после reauthorization ещё не проверена. Raw authenticated tools/list не получен: источник schemas и SDK registry обозначены отдельно.
+В текущей ранее созданной сессии Codex доступны26 инструментов; все26 реально вызваны. Повторять Update tools для этой сессии не требуется. App ID, endpoint, OAuth и package1.0.0 сохранены. Независимый ordinary ChatGPT подтвердил каталог26 и продолжение того же DAG. Все26 положительных вызовов в ordinary ChatGPT, отдельное покрытие новых/старых сессий и доступность после reauthorization ещё не проверены. Raw authenticated tools/list не получен: источник schemas и SDK registry обозначены отдельно.
 
-Долговременное состояние теста: project `eg-qualification-cp58-20261201`, revision3, workflow `ecc5cbc2-21b4-4be4-8ec4-9296c4036842`, PAUSED после4/7 успешных шагов. Для независимого межчатового теста требуется project_resume и workflow_resume из другого поддерживаемого чата, затем дождаться Cron, проверить evidence и execution_finalize. Завершённые4 шага не пересоздавать.
+Текущее состояние CP59: project `eg-qualification-cp58-20261201`, revision4; workflow `ecc5cbc2-21b4-4be4-8ec4-9296c4036842` — SUCCEEDED7/7. Независимый чат уже выполнил resume, Cron завершил оставшиеся шаги; execution_finalize и семь SHA-256 проверены. Не повторять resume и завершённые операции. Исторический PAUSED4/7 сохранён в отчёте CP58.
 
 Production свежий OAuth lifecycle проверять только через поддерживаемый изолированный grant, не отзывая активное подключение владельца. Второй реальный аккаунт пока не предоставлен; owner-only ограничения сохраняются. Полная приёмка и GitHub Release остаются HOLD. См. FINAL-REPORT.md и ACCEPTANCE.md.
 
@@ -50,3 +50,9 @@ Production свежий OAuth lifecycle проверять только чере
 Архив исходников исправлен: `TZ=UTC git archive` и жёсткий SHA256 `43c79c5e45ae0b862d0dcbeaf70e3424c0c8ca7959ad62bfe82d2dc575969bcd`. Прежний hash `bab7de…` получался из-за ZIP timestamps Europe/Minsk. Все56 файлов одинаковы; CRC, имена, Git blobs, скачанный GitHub artifact и manifest проверены независимо. Ограничение SHA не отключалось.
 
 Maintenance backup pipeline выполняет только backup/restore и не предоставляет разрешения на deployment. Исторический Preflight22/22 не заменяет незавершённые текущие критерии H/I/J/N/O/V/W. FEATURE FREEZE сохраняется. Платные ресурсы и новые credentials не создавались.
+
+## CP59 superseding continuity state
+
+DAG ecc5cbc2-21b4-4be4-8ec4-9296c4036842 is SUCCEEDED7/7, all first attempts. Do not resume or recreate it. Receipt eg-qualification-cp58-chat2 r1 is preserved; saved result checkpoint eg-qualification-ecc5cbc2-21b4-4be4-8ec4-9296c4036842 r1 matches snapshot9f9d67d441104730e0791f2c1f119108d458539b6968c94d65ea8699025cd99b. Synthetic project memory4 supersedes old awaiting-chat3; history remains. Older PAUSED/ordinary-chat-pending statements describe CP58 only.
+
+Remaining H/I/J/N/W require a supported isolated OAuth grant/capture, ordinary-client all26 positive execution and post-reauthorization catalog test, plus an authorized real second participant in an approved isolated security scenario. A non-owner rejection alone cannot prove two-owner partition isolation. Do not revoke the primary owner grant, expose tokens, enable Preview browser qualification in production, or create a duplicate app. No public Release while mandatory gates remain open.

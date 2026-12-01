@@ -47,19 +47,19 @@
       "id": "H",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Fresh live owner Preview PASS; production existing owner grant works. Fresh production PKCE authorization unverified."
+      "reason": "Existing production owner grant works in Codex and independent ordinary ChatGPT, scopes eg:read/eg:write. Fresh production PKCE/expiration/reauthorization/revocation not directly observed."
     },
     {
       "id": "I",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Fresh Preview refresh/rotation PASS. Production refresh/rotation has not been directly exercised."
+      "reason": "Preview refresh/rotation remains historical PASS. Production refresh/rotation, actual expired/revoked access and refresh replay remain unverified."
     },
     {
       "id": "J",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Current existing Codex session exposes26/26, all invoked. Ordinary ChatGPT new/old chats and after reauthorization not observed; separate chat receipt not received."
+      "reason": "26 registered/26 real positive calls in existing Codex; independent ordinary ChatGPT receipt confirms26 registered and real memory/resume/checkpoint calls. All26 positive calls in ordinary chat, distinct new/old session coverage and catalog persistence after reauthorization remain unverified."
     },
     {
       "id": "K",
@@ -83,7 +83,7 @@
       "id": "N",
       "state": "BLOCKED",
       "matrix_status": "BLOCKED",
-      "reason": "No second authorized real account/session supplied. Production is strictly owner-only; no synthetic identity or configuration weakening counts as live owner isolation."
+      "reason": "No authorized second real account/session supplied. Production is owner-only and rejects another GitHub identity before grant completion. A real rejection-only test would not establish full two-owner partition isolation. No synthetic owner or broader authorization substituted."
     },
     {
       "id": "O",
@@ -129,15 +129,15 @@
     },
     {
       "id": "V",
-      "state": "UNVERIFIED",
-      "matrix_status": "PARTIAL",
-      "reason": "Project rules/history1/2/3 persisted. New real MCP DAG ecc5cbc2 is PAUSED after4 first-attempt successful steps; remaining3 preserved for independent chat resume. No chat2 receipt yet."
+      "state": "PASS",
+      "matrix_status": "PASS",
+      "evidence": "CP59-PROVENANCE.json;46576090656/142398824646;15451564787"
     },
     {
       "id": "W",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Registration26 and all26 root parameter/required sets match source. Same app/endpoint/OAuth/package1.0.0 retained. Authenticated raw tools/list and full wire schema/client parity not captured."
+      "reason": "26 registered in current Codex and independently attested ordinary ChatGPT receipt; same app/endpoint retained. Authenticated raw initialize/tools/list, full wire-schema parity and post-reauthorization registration persistence remain unverified."
     }
   ]
 }

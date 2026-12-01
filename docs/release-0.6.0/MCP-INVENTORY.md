@@ -1,6 +1,6 @@
-# MCP inventory — actual CP58 qualification
+# MCP inventory — CP59 current qualification
 
-Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAuth, package1.0.0 and PluginRelease_e527bf58630881919c67d506d09fd604. Production main75047104…, Worker d22e328d…, traffic100%.
+Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAuth, package1.0.0 and PluginRelease_e527bf58630881919c67d506d09fd604. Production main75047104…, Worker d22e328d…, traffic100%. CP58 per-tool positive results below remain applicable; they were not repeated.
 
 **26 tools registered in this existing Codex session;26 real positive calls checked.** This does not claim a captured authenticated tools/list response or ordinary ChatGPT/Work availability.
 
@@ -19,7 +19,7 @@ Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAut
 |project_resume|YES|PASS|found=true, resume_ready=true, reconcile_required=true|
 |workflow_create|YES|PASS|Seven-step DAG and bounded control created; same key deduplicates; changed definition rejected|
 |workflow_start|YES|PASS|CREATED→QUEUED|
-|workflow_status|YES|PASS|Persisted PAUSED/FAILED/CANCELLED states and result evidence read|
+|workflow_status|YES|PASS|CP59 same DAG SUCCEEDED7/7; every step attempts1; CP58 control states retained|
 |workflow_pause|YES|PASS|Control paused; main paused after4 successful first-attempt steps|
 |workflow_resume|YES|PASS|Control PAUSED→QUEUED with audit event|
 |workflow_cancel|YES|PASS|Retried control→CANCELLED, attempt count remains1|
@@ -30,7 +30,7 @@ Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAut
 |github_commit_status|YES|PASS|Valid read returned pending/0 statuses, independently matched GitHub API; not CI success evidence|
 |github_workflow_status|YES|PASS|Run46521305414 completed/success with correct run id/SHA|
 |execution_audit|YES|PASS|Observed project/workflow start/pause/resume/retry/cancel events|
-|execution_finalize|YES|PASS|Existing production workflow3d6ba142 independently verified7/7 through real MCP|
+|execution_finalize|YES|PASS|CP58 original production DAG7/7; CP59 cross-chat ecc5cbc2 independently finalized7/7|
 |system_health|YES|PASS|online/database online/persistence_probe verified|
 
 ## Discovery, registration, availability, execution
@@ -42,7 +42,7 @@ Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAut
 |Current registered Codex contracts|26, unique, all root property/required sets match source|TypeScript declarations do not expose every regex/range; full wire-schema parity not claimed|
 |This previously existing Codex conversation|26 available /26 positive calls|Actual live client results, not just registration|
 |Ordinary ChatGPT previously existing conversation|Current state UNVERIFIED|Historical6-tool baseline does not establish state after update|
-|New ordinary ChatGPT conversation|UNVERIFIED|Independent chat2 receipt not yet supplied|
+|Independent ordinary ChatGPT session|26 registered; live memory/history/resume/checkpoint subset PASS|Receipt eg-qualification-cp58-chat2 r1; all26 positive calls in that client and exact new/old age coverage not established|
 |New Codex conversation / after reauthorization|UNVERIFIED|No separate live session/grant test observed|
 |ChatGPT Work|UNVERIFIED|No Work execution session available in this qualification|
 
@@ -53,3 +53,7 @@ The observed six-tool problem was at the client catalog boundary: server source/
 [Independent CF record corroboration](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46525534098), job142225418042, artifact15428898645, digest de598242ab6a28c5de7e89e3a97579e80ae78eeba0074943d59779289edbf2eb. This verifies actual stored effects and result hashes but is not a signed OAuth/MCP transport transcript. Client observation ledger is labelled accordingly.
 
 No duplicate app, broader scopes, token extraction, or authorization relaxation was used. Repeating Update tools is not currently necessary for this Codex session. Remaining actions concern raw authenticated discovery, other supported chat sessions and an isolated fresh OAuth lifecycle test.
+
+## CP59 independent ordinary-chat update
+
+Stored receipt revision1 was independently reread, not inferred from the user prompt alone. It records26 registered tools, scopes eg:read/eg:write, recovered memory3/history1–3 and the single resume of ecc5cbc2. Real D1 audit confirms03:58:53.345Z resume; Cron completed remaining3 steps at04:00 UTC. All7 result digests matched Lab, original4 retained attempts1/timestamps, and isolated logical test project memory is now4. [Independent readback](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46576090656), artifact15451564787. No raw tools/list capture, OAuth token lifecycle or all26 ordinary-chat positive calls is inferred. No app update or re-registration was performed.
