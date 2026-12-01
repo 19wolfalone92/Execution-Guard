@@ -15,6 +15,18 @@ try{
  assert.equal(process.env.GITHUB_REPOSITORY,"19wolfalone92/Execution-Guard");
  assert.equal(process.env.GITHUB_REF,"refs/heads/qualification/eg060-production");
  assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID,"04b45c9393f4e12159c6b8118ec54791");
+ if(process.env.EG_CP60_RFC7009_ONLY==="1"){
+  out.scope="Incremental RFC7009 invalid-token route check only; no real grant revocation and no repeated earlier route/KV probes";
+  const before=await deployment();assert.equal(before[0].id,"db1cdae7-dd75-41a8-900b-37bc909a6f6b");
+  assert.deepEqual(before[0].versions,[{id:"d22e328d-1dea-41e2-ae6b-bb1f9f671ece",percentage:100}]);
+  const infoResponse=await request(host+"/oauth/client-info");assert.equal(infoResponse.status,200);const info=await infoResponse.json();
+  const endpoint=host+"/oauth/token";
+  const r=await request(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:info.client_id,token:"cp60-invalid-probe-not-a-token",token_type_hint:"access_token"})});
+  out.rfc7009={endpoint,http:r.status,client:"existing public registered client",token:"intentionally invalid synthetic value; not an active token",genuine_revocation_verified:false};
+  assert.equal(r.status,200,"RFC7009 invalid-token response");
+  const after=await deployment();assert.deepEqual(after,before);out.deployment=after;
+  out.status="RECORDED_RFC7009_INVALID_TOKEN_ONLY";out.full_oauth_lifecycle="UNVERIFIED";
+ }else{
  const before=await deployment();assert.equal(before[0].id,"db1cdae7-dd75-41a8-900b-37bc909a6f6b");
  assert.deepEqual(before[0].versions,[{id:"d22e328d-1dea-41e2-ae6b-bb1f9f671ece",percentage:100}]);
  const infoResponse=await request(host+"/oauth/client-info");assert.equal(infoResponse.status,200);const info=await infoResponse.json();
@@ -48,5 +60,6 @@ try{
  if(!out.grant_metadata)out.grant_metadata={status:complete?"METADATA_READ_COMPLETE":"INCOMPLETE",...counts,values_read:0,scope:"retained key metadata; not proof of token validity or mapping of the active connector to one grant"};
  const after=await deployment();assert.deepEqual(after,before);out.deployment=after;
  out.status="RECORDED_AUTH_SURFACE_ONLY";out.full_oauth_lifecycle="UNVERIFIED";out.authenticated_initialize_tools_list="UNVERIFIED";
+ }
 }catch(e){out.reason=e.code==="ERR_ASSERTION"?String(e.message).split("\n")[0].slice(0,100):e.name;process.exitCode=1;}
 await writeFile("cp60-auth-surface.json",JSON.stringify(out));console.log("EG_CP60_AUTH_SURFACE "+JSON.stringify(out));

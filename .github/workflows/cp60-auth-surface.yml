@@ -19,6 +19,7 @@ jobs:
       - name: Record actual production client and route restrictions without token values
         run: node qualification/cp60-auth-surface.mjs
         env:
+          EG_CP60_RFC7009_ONLY: "1"
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - uses: actions/upload-artifact@v7
