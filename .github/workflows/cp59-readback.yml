@@ -1,0 +1,29 @@
+name: CP59 independent cross-chat completion readback
+on:
+  push:
+    branches: [qualification/eg060-production]
+    paths: ['qualification/cp59-readback.mjs', '.github/workflows/cp59-readback.yml']
+permissions:
+  contents: read
+jobs:
+  independent-readback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Verify completed cross-chat records without issuing writes
+        run: node qualification/cp59-readback.mjs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cp59-independent-cross-chat-readback
+          path: cp59-independent-readback.json
+          if-no-files-found: error
