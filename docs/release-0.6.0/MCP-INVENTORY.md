@@ -1,4 +1,4 @@
-# MCP inventory — CP59 current qualification
+# MCP inventory — CP60 current qualification
 
 Existing app `asdk_app_6b06b104ebcc8191b6ce27689d76a701`, same endpoint and OAuth, package1.0.0 and PluginRelease_e527bf58630881919c67d506d09fd604. Production main75047104…, Worker d22e328d…, traffic100%. CP58 per-tool positive results below remain applicable; they were not repeated.
 
@@ -57,3 +57,9 @@ No duplicate app, broader scopes, token extraction, or authorization relaxation 
 ## CP59 independent ordinary-chat update
 
 Stored receipt revision1 was independently reread, not inferred from the user prompt alone. It records26 registered tools, scopes eg:read/eg:write, recovered memory3/history1–3 and the single resume of ecc5cbc2. Real D1 audit confirms03:58:53.345Z resume; Cron completed remaining3 steps at04:00 UTC. All7 result digests matched Lab, original4 retained attempts1/timestamps, and isolated logical test project memory is now4. [Independent readback](https://github.com/19wolfalone92/Execution-Guard/actions/runs/46576090656), artifact15451564787. No raw tools/list capture, OAuth token lifecycle or all26 ordinary-chat positive calls is inferred. No app update or re-registration was performed.
+
+## CP60 client/protocol distinction
+
+All original26 per-tool Codex outcomes above are historical actual calls, retained without rerunning. Ordinary ChatGPT currently has confirmed26 registered and a genuine executed subset; user additionally attests CP59 finalize7/7 from that chat. A new exact29-call plan covers26 unique names in one synthetic project; all argument templates validate against source schemas after placeholder substitution. It is an executable handoff, not a received26/26 ordinary-client receipt. Target receipt eg-qualification-cp60-chat2 was not found at observation. See CP60-CHATGPT-INSTRUCTIONS.md and JSON.
+
+Authenticated initialize/capabilities/tools/list remain UNVERIFIED. Public production OAuth metadata200 is not MCP discovery. Inspector loopback400/unapproved client403/DCR absent are actual feasibility evidence. Same existing USER/PRIVATE app, release e527bf58 and endpoint are preserved. Reauthorization must not blindly reuse registered-client tuple: pinned SDK revokes old matching grants by default. Candidate separate CIMD connection depends on supported platform control, not a second app or changed ACL. New Codex/Work session control is not available here.

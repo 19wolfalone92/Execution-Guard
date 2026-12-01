@@ -1,0 +1,140 @@
+{
+  "scope": "CP60 client boundary truth table; historical Codex calls retained, prospective ordinary-client handoff not counted as execution",
+  "tools": [
+    {
+      "name": "task_submit",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "task_status",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "task_cancel",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "whoami",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "checkpoint_get",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "checkpoint_put",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "project_create",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "project_get",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "project_update",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "project_history",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "project_resume",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_create",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_start",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_status",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_pause",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_resume",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_cancel",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_retry",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "workflow_dependencies_get",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "task_evidence_get",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "github_repository_status",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "github_commit_status",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "github_workflow_status",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "execution_audit",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "execution_finalize",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    },
+    {
+      "name": "system_health",
+      "existing_codex_positive_call": "PASS_CP58_ACTUAL",
+      "independent_ordinary_cp60_positive_call": "UNVERIFIED_PENDING_RECEIPT"
+    }
+  ],
+  "ordinary_catalog_count": 26,
+  "ordinary_catalog_scope": "CP59 independent receipt; not all26 positive calls",
+  "receipt": "eg-qualification-cp60-chat2",
+  "receipt_found": false,
+  "raw_authenticated_initialize_tools_list": "UNVERIFIED"
+}

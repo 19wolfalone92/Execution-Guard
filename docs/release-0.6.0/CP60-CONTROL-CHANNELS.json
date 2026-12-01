@@ -1,0 +1,85 @@
+{
+  "scope": "Observed CP60 control-channel investigation; no app configuration/audience or credentials changed",
+  "browser": {
+    "attempt": "cua.getState",
+    "outcome": "failed before opening any page",
+    "error": "the gaas-browser node_repl sandbox cannot be disabled",
+    "bypassed": false
+  },
+  "cloud_network": {
+    "mode": "restricted",
+    "state": "enforced",
+    "custom_allowed_hosts": [],
+    "presets": [
+      "package_managers"
+    ],
+    "direct_chatgpt_cloudflare_production_browser_hosts_not_granted": true,
+    "no_permission_expansion_requested": true
+  },
+  "app": {
+    "id": "asdk_app_6b06b104ebcc8191b6ce27689d76a701",
+    "plugin_id": "plugin_asdk_app_6b06b104ebcc8191b6ce27689d76a701",
+    "version": "1.0.0",
+    "release": "PluginRelease_e527bf58630881919c67d506d09fd604",
+    "scope": "USER",
+    "discoverability": "PRIVATE",
+    "sharing_read": {
+      "http": 400,
+      "message": "Could not read plugin sharing.",
+      "cause": "not established; no audience mutation attempted"
+    }
+  },
+  "plugin_search": {
+    "query": "Cloudflare MCP OAuth Inspector",
+    "relevant_grant_admin_tool_found": false,
+    "scope": "search results not exhaustive provider directory; no unrelated plugin installed"
+  },
+  "current_owner_after_invalid_revocation": {
+    "authenticated": true,
+    "owner_verified": true,
+    "scopes": [
+      "eg:read",
+      "eg:write"
+    ]
+  },
+  "client_handoff": {
+    "project": "eg-qualification-cp60-chat2-20261201",
+    "receipt": "eg-qualification-cp60-chat2",
+    "receipt_found": false,
+    "unique_tools": 26,
+    "planned_initial_calls": 29,
+    "schema_validation": "PASS against source schemas after placeholder substitution; not execution proof"
+  },
+  "isolated_grant_candidate": {
+    "client_id": "https://chatgpt.com/oauth/client.json",
+    "redirect_uri": "https://chatgpt.com/connector_platform_oauth_redirect",
+    "reason": "Different already-approved CIMD client_id would avoid replacement of the observed registered-client tuple",
+    "supported_same_app_additional_connection": "UNVERIFIED; requires platform-supported per-connection choice without changing primary/global auth"
+  },
+  "provenance": [
+    {
+      "run": 46582323470,
+      "job": 142419674423,
+      "sha": "f6da7b81681e4aa8612a9dd304afc5c6df195a32",
+      "artifact": 15454284897,
+      "digest": "b09264f264d2ece39a58366066f30a5e3633202bb7860cfcec8e105d1638ce51",
+      "download_crc_digest_verified": true
+    },
+    {
+      "run": 46582655594,
+      "job": 142420789724,
+      "sha": "bc9ef6e1c6861f319a738bc52ac847929c864310",
+      "artifact": 15455104188,
+      "digest": "b39fd9a5f2fc7c57e36d68fc75e38f8fff1a4d1ff98460bea6a90873ba69b197",
+      "download_crc_digest_verified": true
+    }
+  ],
+  "fully_closed_criteria": [],
+  "mandatory_open": [
+    "H",
+    "I",
+    "J",
+    "N",
+    "W"
+  ]
+}

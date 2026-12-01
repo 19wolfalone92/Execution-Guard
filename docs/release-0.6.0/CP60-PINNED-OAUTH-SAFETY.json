@@ -1,0 +1,15 @@
+{
+  "scope": "Static exact pinned dependency provenance and reauthorization safety analysis; not a production lifecycle test",
+  "package": "@cloudflare/workers-oauth-provider",
+  "version": "1.3.0",
+  "lock_integrity_verified": true,
+  "registry_tgz_sha256": "d182ce38b34b816b5a59e49959e1039ba6b52a252ed6777ac453c94d2ccc28b7",
+  "sdk_dist_sha256": "2d9d86d20e5de2bd86d061287d2dfd5b5f891b4f0f2687cda0fd7bce6cb91fff",
+  "installed_bytes_match_registry": true,
+  "completeAuthorization_revoke_existing_default": true,
+  "registered_client_matching": "same user/client/resource; redirect not used to distinguish grants",
+  "cimd_client_matching": "same user/client/resource and same redirect",
+  "gateway_overrides_default": false,
+  "risk": "A second authorization on a matching tuple can revoke the working grant; Connect another account alone is not proof of isolation. Do not execute it against the primary tuple.",
+  "newer_upstream_docs_not_applied_to_pinned_code": true
+}

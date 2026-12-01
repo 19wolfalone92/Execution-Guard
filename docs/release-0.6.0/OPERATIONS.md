@@ -56,3 +56,9 @@ Maintenance backup pipeline выполняет только backup/restore и н
 DAG ecc5cbc2-21b4-4be4-8ec4-9296c4036842 is SUCCEEDED7/7, all first attempts. Do not resume or recreate it. Receipt eg-qualification-cp58-chat2 r1 is preserved; saved result checkpoint eg-qualification-ecc5cbc2-21b4-4be4-8ec4-9296c4036842 r1 matches snapshot9f9d67d441104730e0791f2c1f119108d458539b6968c94d65ea8699025cd99b. Synthetic project memory4 supersedes old awaiting-chat3; history remains. Older PAUSED/ordinary-chat-pending statements describe CP58 only.
 
 Remaining H/I/J/N/W require a supported isolated OAuth grant/capture, ordinary-client all26 positive execution and post-reauthorization catalog test, plus an authorized real second participant in an approved isolated security scenario. A non-owner rejection alone cannot prove two-owner partition isolation. Do not revoke the primary owner grant, expose tokens, enable Preview browser qualification in production, or create a duplicate app. No public Release while mandatory gates remain open.
+
+## CP60 authorization safety and remaining external execution
+
+Do not use Connect another account/Reconnect on the existing registered-client tuple as an isolation test: pinned OAuth1.3.0 replaces matching grants by default. Actual production metadata exposes RFC7009 revocation at /oauth/token, not /oauth/revoke. Invalid-token200 is expected and does not prove a real grant was revoked. Never revoke the working grant or read token values. Only one retained registered-client grant key was observed in metadata; no value read.
+
+Use CP60-OWNER-ACTIONS.md for exact supported-interface investigation and the ordinary ChatGPT26-call handoff. Receipt target eg-qualification-cp60-chat2 is separate from completed CP58/59 receipt. Keep old completed workflows intact. No new release, deployment or additional paid resource while H/I/J/N/W remain open.

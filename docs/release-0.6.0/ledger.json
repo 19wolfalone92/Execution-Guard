@@ -47,19 +47,19 @@
       "id": "H",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Existing production owner grant works in Codex and independent ordinary ChatGPT, scopes eg:read/eg:write. Fresh production PKCE/expiration/reauthorization/revocation not directly observed."
+      "reason": "Existing owner grant works. Live isolated-client feasibility: registered callback only, Inspector400, unapproved client403, DCR404. Exact pinned1.3.0 replaces matching grants by default; primary grant not reauthorized/revoked. Fresh real production PKCE/state/code issuance and expiration remain unverified."
     },
     {
       "id": "I",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "Preview refresh/rotation remains historical PASS. Production refresh/rotation, actual expired/revoked access and refresh replay remain unverified."
+      "reason": "Actual RFC7009 endpoint is /oauth/token. Invalid synthetic token request200; owner grant still works afterwards. This is not genuine revocation/expiration/refresh/rotation/replay proof. Fresh separate production lifecycle remains unverified."
     },
     {
       "id": "J",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "26 registered/26 real positive calls in existing Codex; independent ordinary ChatGPT receipt confirms26 registered and real memory/resume/checkpoint calls. All26 positive calls in ordinary chat, distinct new/old session coverage and catalog persistence after reauthorization remain unverified."
+      "reason": "Existing Codex26 positive calls and independent ordinary-chat26 registered/subset remain established. New exact29-call plan covering26 unique tools published/schema-validated; eg-qualification-cp60-chat2 receipt not yet found. Ordinary all26/new Codex/Work/post-reauth results not fabricated."
     },
     {
       "id": "K",
@@ -83,7 +83,7 @@
       "id": "N",
       "state": "BLOCKED",
       "matrix_status": "BLOCKED",
-      "reason": "No authorized second real account/session supplied. Production is owner-only and rejects another GitHub identity before grant completion. A real rejection-only test would not establish full two-owner partition isolation. No synthetic owner or broader authorization substituted."
+      "reason": "No authorized real second participant supplied. USER/PRIVATE app sharing read returned400, cause unestablished. Production owner-only denies other identity before grant. A future real denial test is narrower than original two-authorized-owner resource isolation; no ACL change or synthetic replacement."
     },
     {
       "id": "O",
@@ -137,7 +137,7 @@
       "id": "W",
       "state": "UNVERIFIED",
       "matrix_status": "PARTIAL",
-      "reason": "26 registered in current Codex and independently attested ordinary ChatGPT receipt; same app/endpoint retained. Authenticated raw initialize/tools/list, full wire-schema parity and post-reauthorization registration persistence remain unverified."
+      "reason": "Current26 registrations retained. Actual authenticated initialize/tools/list unavailable through named-tool channel. Browser initialization fails before page; public metadata is OAuth discovery only. Inspector callback disallowed. Existing approved CIMD is a possible distinct-client route only if platform supports a separate same-app connection without replacing primary."
     }
   ]
 }
