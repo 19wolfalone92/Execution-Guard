@@ -128,7 +128,12 @@
     "stage": "cross-chat-finalized-7-of-7"
   },
   "stale_chat2_revision_cas": {
-    "error_code": "INVALID_ARGUMENT"
+    "actual_connector_response": {
+      "error_code": "INVALID_ARGUMENT"
+    },
+    "readback_revision": 4,
+    "stage": "cross-chat-finalized-7-of-7",
+    "scope": "Rejected non-mutating call; generic connector response does not expose detailed server conflict code"
   },
   "completeness": {
     "missing": [],
@@ -144,5 +149,12 @@
     "scope": "supplied_statuses_not_independent_proof",
     "request_id": "2fef13ef-65e7-4269-8423-d2a8cd9311cb"
   },
-  "no_runtime_deploy_merge_migration_or_paid_resources": true
+  "no_runtime_deploy_merge_migration_or_paid_resources": true,
+  "final_memory_history": [
+    4,
+    3,
+    2,
+    1
+  ],
+  "exact_client_cf_receipt_snapshot_and_steps_match": true
 }

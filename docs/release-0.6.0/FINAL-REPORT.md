@@ -61,3 +61,7 @@ Existing14/14 isolated Preview Recovery Engine results, CP58 actual retry/cancel
 ## Decision
 
 **NO GO for full operational acceptance and public GitHub Release.** Preserve healthy production0.6.0,100% traffic. H/I/J/N/W remain mandatory. Required external evidence is an approved isolated production OAuth test grant through a supported client/transport, ordinary-client remaining execution/reauthorization tests, and an authorized real second participant/security scenario. No further independent chat resume is needed: the cross-chat DAG is complete. No rollback is warranted by the observed results. Previous rollback targets remain documented and unchanged; Worker rollback does not roll back D1.
+
+## Durable final checkpoints
+
+Main `execution-guard-0-6-0`: **revision59**. Codex `execution-guard-0-6-0-codex`: **revision15**. Both stored using optimistic locking and read back through MCP with exact value-string equality. Main59 references verified Codex15. Both retain new cross-chat PASS and mandatory open H/I/J/N/W; historical58/14 statements are explicitly superseded. Test project memory4/history4,3,2,1 was read back separately. [Metadata](checkpoint-readback.json). [CP59 file checksums](CP59-SHA256SUMS) cover current documents and original downloaded readback. The current report status is PARTIAL; GitHub Release remains unpublished.

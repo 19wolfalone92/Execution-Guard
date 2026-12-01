@@ -1014,5 +1014,10 @@
     "production_unchanged": true,
     "backup_ci_archive_repeated": false,
     "only_new_changed_record_readback_run": 46576090656
+  },
+  "current_checkpoints": {
+    "main": 59,
+    "codex": 15,
+    "exact_readback_identical": true
   }
 }

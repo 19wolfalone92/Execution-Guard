@@ -1,42 +1,48 @@
 {
   "baseline": {
-    "main": 57,
-    "codex": 13
+    "main": 58,
+    "codex": 14
   },
   "main": {
     "project": "execution-guard-0-6-0",
-    "revision": 58,
-    "updated_at": "2026-11-30T22:35:23.031Z",
+    "revision": 59,
+    "updated_at": "2026-12-01T04:35:30.595Z",
     "readback_identical": true
   },
   "codex": {
     "project": "execution-guard-0-6-0-codex",
-    "revision": 14,
-    "updated_at": "2026-11-30T22:35:21.968Z",
+    "revision": 15,
+    "updated_at": "2026-12-01T04:35:21.436Z",
     "readback_identical": true
   },
   "matrix": {
-    "PASS": 17,
-    "PARTIAL": 5,
+    "PASS": 18,
+    "PARTIAL": 4,
     "BLOCKED": 1,
     "UNVERIFIED": 0
   },
   "fully_closed_since_baseline": [
-    "O"
+    "V"
   ],
   "lab": {
-    "version": "1.0.3",
-    "request_id": "62f27e0b-bba1-404f-ac1d-542a1ee4c933",
-    "declared_complete": false,
+    "missing": [],
+    "unexpected": [],
     "not_passed": [
       "H",
       "I",
       "J",
       "N",
-      "V",
       "W"
     ],
-    "scope": "Supplied status completeness, not independent external proof"
+    "declared_complete": false,
+    "scope": "supplied_statuses_not_independent_proof",
+    "request_id": "2fef13ef-65e7-4269-8423-d2a8cd9311cb"
   },
-  "release_decision": "NO GO for full operational acceptance; production0.6.0 preserved"
+  "release_decision": "NO GO for full operational acceptance; production0.6.0 preserved",
+  "independent_readback": {
+    "run": 46576090656,
+    "job": 142398824646,
+    "artifact": 15451564787,
+    "digest": "447fc72b8e3569629e6e03492d431a5fd5526f4a23033b564e519695e0ae696d"
+  }
 }
