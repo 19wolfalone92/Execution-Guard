@@ -67,3 +67,7 @@ Both original ZIPs were downloaded and checked for outer digest, CRC, exact inne
 ## Release decision
 
 [All23 criteria compared with CP59](ACCEPTANCE.md):18 PASS/4 PARTIAL/1 BLOCKED, **0 newly fully closed**. No mandatory requirement was removed. **NO GO** for full operational acceptance and GitHub Release publication while H/I/J/N/W remain open. Healthy production remains preserved. Required next evidence is the real ordinary-client receipt, a platform-supported independent approved-client grant/transport capture, and a real second-participant isolated security scenario. A new checkpoint is justified by the new production route evidence and exact pinned-dependency safety finding; it must not claim any unexecuted lifecycle or handoff result.
+
+## Durable final checkpoints
+
+Main **revision60** and Codex **revision16** were saved with optimistic locking and independently read back through MCP with exact value-string equality. Main60 points to verified Codex16. They contain the new route probes, exact dependency digest/risk, unchanged18/4/1 matrix, pending ordinary receipt, owner action links and preservation safeguards; this is new evidence rather than a checkpoint containing only repeated limits. [Metadata](checkpoint-readback.json). [Current document checksums](CP60-SHA256SUMS).

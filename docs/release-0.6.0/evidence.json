@@ -994,8 +994,8 @@
     "scope": "Real separate supported chat continuation of bounded server DAG and persistent memory; no platform-signed client transcript and no forced limit/WebSocket outage"
   },
   "current_checkpoints": {
-    "main": 59,
-    "codex": 15,
+    "main": 60,
+    "codex": 16,
     "exact_readback_identical": true
   },
   "cp60_baseline": {
