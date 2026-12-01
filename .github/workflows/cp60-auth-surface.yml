@@ -1,0 +1,29 @@
+name: CP60 isolated authorization route feasibility
+on:
+  push:
+    branches: [qualification/eg060-production]
+    paths: ['qualification/cp60-auth-surface.mjs', '.github/workflows/cp60-auth-surface.yml']
+permissions:
+  contents: read
+jobs:
+  authorization-surface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Record actual production client and route restrictions without token values
+        run: node qualification/cp60-auth-surface.mjs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cp60-authorization-surface
+          path: cp60-auth-surface.json
+          if-no-files-found: error
