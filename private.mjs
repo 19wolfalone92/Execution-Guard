@@ -1,3 +1,4 @@
+import { OUTPUT_SCHEMAS, structuredResult } from "./administrative-output.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { administrativeTools, canonicalAdminName, handleAdministrative } from "./administrative.mjs";
 import { isOwner, READ, WRITE, authHost, PREVIEW_HOST, previewStorageReady } from "./security.mjs";
@@ -126,7 +127,8 @@ export async function privateFetch(request,env,ctx) {
   if(!Object.hasOwn(m,"id"))return new Response(null,{status:202});
   const reply=result=>json({jsonrpc:"2.0",id:m.id,result});
   const rpcError=(code,message)=>json({jsonrpc:"2.0",id:m.id,error:{code,message}});
-  const result=(value,isError=false)=>reply({content:[{type:"text",text:JSON.stringify(value)}],...(isError?{isError:true}:{})});
+  let structured=false, requestedName;
+  const result=(value,isError=false)=>structured?reply(structuredResult(requestedName,value,isError)):reply({content:[{type:"text",text:JSON.stringify(value)}],...(isError?{isError:true}:{})});
   if(m.method==="initialize"){
     const versions=["2025-03-26","2025-06-18","2025-11-25","2026-07-28"];
     const v=m.params?.protocolVersion;
@@ -152,10 +154,13 @@ export async function privateFetch(request,env,ctx) {
   }
   // Experimental surface is off by default and cannot activate in production.
   const activeAdmin=env.EG_ENVIRONMENT==="preview"&&env.EG_ADMIN_GATEWAY_ENABLED==="true"&&await previewStorageReady(env).catch(()=>false);
-  const inventory=activeAdmin?[...tools,...adminTools]:tools;
+  structured=activeAdmin&&env.EG_OUTPUT_SCHEMAS_ENABLED==="true"&&["2025-06-18","2025-11-25","2026-07-28"].includes(request.headers.get("MCP-Protocol-Version"));
+  const baseInventory=activeAdmin?[...tools,...adminTools]:tools;
+  const inventory=structured?baseInventory.map(t=>({...t,outputSchema:OUTPUT_SCHEMAS[t.name]})):baseInventory;
   if(m.method==="tools/list")return reply({tools:inventory});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
-  const requestedName=m.params?.name,name=activeAdmin?canonicalAdminName(requestedName):requestedName,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
+  requestedName=m.params?.name;
+  const name=activeAdmin?canonicalAdminName(requestedName):requestedName,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
   const definition=inventory.find(t=>t.name===requestedName);
   if(definition&&(!writeNames.has(name)||ctx.auth.scope.includes(WRITE))&&!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid arguments");
   if(activeAdmin)try {

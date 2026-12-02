@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Miniflare, createFetchMock } from "miniflare";
+import { OUTPUT_SCHEMAS, validOutput } from "../administrative-output.mjs";
 import { mcpSuiteSource } from "../mcp-suite.mjs";
 
 const config=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
@@ -11,6 +12,9 @@ const script=readdirSync(".oauth-build").filter(x=>/\.(m?js)$/.test(x));
 assert.equal(script.length,1,"Expected one bundled Worker entry point");
 const preview=process.env.EG_TEST_PREVIEW==="1";
 const adminTest=process.env.EG_TEST_ADMIN_GATEWAY==="1";
+const outputTest=process.env.EG_TEST_OUTPUT_SCHEMAS==="1";
+assert.ok(!outputTest||adminTest&&preview,"output qualification requires admin Preview");
+const outputCoverage=new Map(),outputSamples=[],outputValidationMs=[];
 assert.ok(!adminTest||preview,"admin qualification requires isolated Preview fixture");
 const host=preview?"https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev":"https://execution-guard.19wolf-alone92.workers.dev";
 const testTickSecret="qualification-only-test-secret-0123456789";
@@ -29,7 +33,7 @@ const options=scriptPath=>({
   // This is a test-only cap; production Wrangler configuration is unchanged.
   compatibilityDate:config.compatibility_date>"2026-08-06"?"2026-08-06":config.compatibility_date,
   compatibilityFlags:config.compatibility_flags,
-  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
+  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),...(outputTest?{EG_OUTPUT_SCHEMAS_ENABLED:"true"}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
   kvNamespaces:["OAUTH_KV"],d1Databases:["DB"],fetchMock:mock,cf:false
 });
 let mf=new Miniflare(options(baselinePath||candidatePath));
@@ -107,7 +111,14 @@ async function rpc(access,method,params={}){
   assert.equal(r.status,200,await r.clone().text());
   const b=await json(r);assert.equal(b.jsonrpc,"2.0");assert.equal(b.id,rpcId);assert.ok(!b.error,JSON.stringify(b.error));return b.result;
 }
-async function tool(access,name,args={}){return rpc(access,"tools/call",{name,arguments:args});}
+async function tool(access,name,args={}){
+ const result=await rpc(access,"tools/call",{name,arguments:args});
+ if(outputTest){
+  if(result.isError){assert.equal(result.structuredContent,undefined);assert.ok(!result.content[0].text.includes('"output_contract_violation"'),name+" contract violation");}
+  else{const parsed=JSON.parse(result.content[0].text);assert.deepEqual(result.structuredContent,parsed,name+" wire equality");const before=performance.now();assert.ok(validOutput(name,parsed),name+" output validation");outputValidationMs.push(performance.now()-before);outputSamples.push({name,value:parsed});outputCoverage.set(name,(outputCoverage.get(name)||0)+1);}
+ }
+ return result;
+}
 const value=r=>JSON.parse(r.content[0].text);
 try{
   const deniedTick=await call("/qualification/tick",{method:"POST"});
@@ -335,6 +346,17 @@ ok(final.state==="succeeded"&&final.result.verified===true,"scheduled task compl
     const hiddenBody=await json(hidden);ok(!!hiddenBody.error||hiddenBody.result?.isError===true,"disabled administrative alias cannot execute");
   }
   const ownedInventory=(await rpc(tokens.access_token,"tools/list")).tools;
+  if(outputTest){
+   assert.equal(ownedInventory.length,39);
+   for(const t of ownedInventory)assert.deepEqual(t.outputSchema,OUTPUT_SCHEMAS[t.name]);
+   assert.deepEqual([...outputCoverage.keys()].sort(),Object.keys(OUTPUT_SCHEMAS).sort(),"positive response coverage");
+   console.log("OUTPUT SCHEMA COVERAGE "+JSON.stringify(Object.fromEntries(outputCoverage)));
+   if(process.env.EG_OUTPUT_EVIDENCE_FILE){const sorted=outputValidationMs.slice().sort((a,b)=>a-b),q=x=>sorted[Math.ceil(x*sorted.length)-1];writeFileSync(process.env.EG_OUTPUT_EVIDENCE_FILE,JSON.stringify({scope:"isolated synthetic workerd; no production credentials",coverage:Object.fromEntries(outputCoverage),samples:outputSamples,validation_ms:{n:sorted.length,p50:q(.5),p95:q(.95),p99:q(.99)}},null,2)+"\n");}
+   const legacy=await call("/mcp-private",{method:"POST",headers:{Authorization:"Bearer "+tokens.access_token,"Content-Type":"application/json","MCP-Protocol-Version":"2025-03-26"},body:JSON.stringify({jsonrpc:"2.0",id:3000,method:"tools/list"})});
+   const legacyBody=await json(legacy);ok(legacyBody.result.tools.length===39&&legacyBody.result.tools.every(x=>!Object.hasOwn(x,"outputSchema")),"older protocol retains original discovery");
+   const legacyCall=await call("/mcp-private",{method:"POST",headers:{Authorization:"Bearer "+tokens.access_token,"Content-Type":"application/json","MCP-Protocol-Version":"2025-03-26"},body:JSON.stringify({jsonrpc:"2.0",id:3001,method:"tools/call",params:{name:"whoami",arguments:{}}})});
+   const legacyResult=(await json(legacyCall)).result;ok(!Object.hasOwn(legacyResult,"structuredContent")&&value(legacyResult).owner_verified,"older protocol retains text-only wire format");
+  }else ok(ownedInventory.every(t=>!Object.hasOwn(t,"outputSchema")),"output schemas disabled by default");
   for(const t of ownedInventory){
     const raw=await call("/mcp-private",{method:"POST",headers:{Authorization:"Bearer "+tokens.access_token,"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1002,method:"tools/call",params:{name:t.name,arguments:{unexpected:true}}})});
     const b=await json(raw);
