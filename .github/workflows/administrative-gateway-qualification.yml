@@ -2,7 +2,7 @@ name: Administrative Gateway isolated qualification
 on:
   push:
     branches: [feature/administrative-gateway-agw1-20261202]
-    paths: ['.github/workflows/administrative-gateway-qualification.yml']
+    paths: ['.github/workflows/administrative-gateway-qualification.yml', 'administrative_gateway/**', 'administrative*.mjs', 'private.mjs', 'qualification/oauth-runtime.mjs']
 permissions:
   contents: read
 jobs:
@@ -13,9 +13,30 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+      - name: Archive exact public source and verify candidate patch
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/agw-evidence"
+          git archive --format=zip --output="$RUNNER_TEMP/agw-evidence/SOURCE.zip" "$GITHUB_SHA"
+          git ls-tree -r --full-tree "$GITHUB_SHA" > "$RUNNER_TEMP/agw-evidence/GIT-TREE.txt"
+          git rev-parse "$GITHUB_SHA^{tree}" > "$RUNNER_TEMP/agw-evidence/TREE-SHA.txt"
+          git rev-parse "$GITHUB_SHA" > "$RUNNER_TEMP/agw-evidence/HEAD-SHA.txt"
+          git diff --binary 6a642f4f7285d14752340966944bfa0881382de9 "$GITHUB_SHA" > "$RUNNER_TEMP/agw-evidence/CANDIDATE.patch"
+          git worktree add --detach "$RUNNER_TEMP/agw-baseline" 6a642f4f7285d14752340966944bfa0881382de9
+          git -C "$RUNNER_TEMP/agw-baseline" apply --check "$RUNNER_TEMP/agw-evidence/CANDIDATE.patch"
+          git -C "$RUNNER_TEMP/agw-baseline" apply "$RUNNER_TEMP/agw-evidence/CANDIDATE.patch"
+          git -C "$RUNNER_TEMP/agw-baseline" add -A
+          test "$(git -C "$RUNNER_TEMP/agw-baseline" write-tree)" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
+          (cd "$RUNNER_TEMP/agw-evidence" && sha256sum SOURCE.zip GIT-TREE.txt TREE-SHA.txt HEAD-SHA.txt CANDIDATE.patch > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agw-exact-source-evidence
+          path: ${{ runner.temp }}/agw-evidence/
+          if-no-files-found: error
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: python3 -W error::ResourceWarning -m unittest discover -s administrative_gateway

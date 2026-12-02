@@ -6,6 +6,8 @@ import os
 import shutil
 import sqlite3
 import stat
+import signal
+import sys
 import subprocess
 import time
 import uuid
@@ -15,6 +17,26 @@ from pathlib import Path
 PROJECTS = frozenset({'execution-guard-pro', 'execution-guard-lab', 'execution-guard-github', 'execution-bridge', 'williams-bot', 'williams-ai', 'wolfie-english'})
 TOOLS = {'git': ['--version'], 'python3': ['--version'], 'node': ['--version'], 'java': ['-version'], 'gradle': ['--version'], 'cmake': ['--version'], 'ninja': ['--version'], 'adb': ['version'], 'sdkmanager': ['--version']}
 KINDS = frozenset({'sha256', 'toolchain', 'delay_probe'})
+LEAF_KINDS = frozenset({'sha256', 'delay_probe'})
+# Fixed leaf child: isolated interpreter, no user-supplied program, subprocess,
+# file path, or executable. Adapted from the owned-child pidfd/join invariant
+# in Lab CP73 unified.py (e4cad4f97ff344aa7912aea6c79a52e12a8cebf8).
+LEAF_CODE = """
+import hashlib,json,sys,time
+p=json.load(sys.stdin)
+if p['kind']=='sha256':
+    out={'sha256':hashlib.sha256(p['payload']['text'].encode('utf-8')).hexdigest()}
+elif p['kind']=='delay_probe':
+    time.sleep(p['payload']['milliseconds']/1000)
+    out={'milliseconds':p['payload']['milliseconds']}
+else:
+    raise SystemExit(2)
+print(json.dumps(out,sort_keys=True,separators=(',',':')),flush=True)
+"""
+
+def leaf_supported():
+    return sys.platform=='linux' and hasattr(os,'pidfd_open') and hasattr(signal,'pidfd_send_signal')
+
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False)
@@ -109,16 +131,22 @@ class Gateway:
     def cancel(self, project, job):
         with self.tx() as c:
             r = self._row(c, project, job)
-            require(r['state'] in ('PREPARED','QUEUED'), 'only unstarted jobs can be cancelled')
-            c.execute("UPDATE jobs SET state='CANCELLED' WHERE id=?", (job,))
-            self._audit(c, job, 'CANCELLED')
+            if r['state'] in ('CANCEL_REQUESTED','CANCELLED'):
+                return r
+            if r['state']=='RUNNING' and r['kind'] in LEAF_KINDS and leaf_supported():
+                c.execute("UPDATE jobs SET state='CANCEL_REQUESTED' WHERE id=?", (job,))
+                self._audit(c, job, 'CANCEL_REQUESTED')
+            else:
+                require(r['state'] in ('PREPARED','QUEUED'), 'running cancellation unsupported or terminal')
+                c.execute("UPDATE jobs SET state='CANCELLED' WHERE id=?", (job,))
+                self._audit(c, job, 'CANCELLED')
             return self._row(c, project, job)
     def recover(self):
         with self.tx() as c:
-            rows = c.execute("SELECT id FROM jobs WHERE state='RUNNING' AND deadline<?", (time.time(),)).fetchall()
+            rows = c.execute("SELECT id FROM jobs WHERE state IN ('RUNNING','CANCEL_REQUESTED') AND deadline<?", (time.time(),)).fetchall()
             for r in rows:
-                c.execute("UPDATE jobs SET state='UNKNOWN',lease=NULL WHERE id=?", (r['id'],))
-                self._audit(c, r['id'], 'LEASE_LOST_NO_RETRY')
+                c.execute("UPDATE jobs SET state='RECOVERY_PENDING' WHERE id=?", (r['id'],))
+                self._audit(c, r['id'], 'LEASE_LOST_NO_RETRY_NO_TERMINATION_PROOF')
             return len(rows)
     def claim(self, project, job):
         with self.tx() as c:
@@ -132,37 +160,108 @@ class Gateway:
         with self.tx() as c:
             r = self._row(c, project, job)
             require(r['state'] == 'RUNNING' and r['lease'] == lease and r['deadline'] >= time.time(), 'lease lost')
+            require(not success or r['kind'] not in LEAF_KINDS, 'leaf success requires owned supervisor join')
             body = canonical(result)
             c.execute('UPDATE jobs SET state=?,result=?,sha=?,lease=NULL WHERE id=?', ('SUCCEEDED' if success else 'FAILED',body,digest(body),job))
             self._audit(c, job, 'FINISHED' if success else 'FAILED')
             return self._row(c, project, job)
+    def _leaf_state(self, project, job, lease):
+        r=self.status(project,job)
+        require(r['lease']==lease and r['state'] in ('RUNNING','CANCEL_REQUESTED') and r['deadline']>=time.time(), 'execution fence lost')
+        return r['state']
+    def _leaf_finish(self, project, job, lease, result, returncode, killed):
+        # Only the owning supervisor calls this after its Popen.wait returned.
+        with self.tx() as c:
+            r=self._row(c,project,job)
+            require(r['lease']==lease and r['state'] in ('RUNNING','CANCEL_REQUESTED') and r['deadline']>=time.time(), 'execution fence lost')
+            cancelled=r['state']=='CANCEL_REQUESTED'
+            require(not killed or cancelled, 'unexpected termination')
+            state='CANCELLED' if cancelled else ('SUCCEEDED' if returncode==0 and result is not None else 'FAILED')
+            evidence={'execution_id':lease,'returncode':returncode,'pidfd_join':True,'containment':'fixed_leaf_no_spawn','cancel_signal_sent':killed}
+            body=canonical({'termination':evidence} if cancelled or state=='FAILED' else result)
+            self._audit(c,job,'TERMINATION_CONFIRMED')
+            c.execute('UPDATE jobs SET state=?,result=?,sha=?,lease=NULL WHERE id=?',(state,body,digest(body),job))
+            self._audit(c,job,state)
+            return self._row(c,project,job)
+    def _pending(self, project, job, lease):
+        with self.tx() as c:
+            r=self._row(c,project,job)
+            if r['lease']==lease and r['state'] in ('RUNNING','CANCEL_REQUESTED'):
+                c.execute("UPDATE jobs SET state='RECOVERY_PENDING' WHERE id=?",(job,))
+                self._audit(c,job,'RECOVERY_PENDING_NO_RETRY')
+            return self._row(c,project,job)
+    def _run_leaf(self, project, job, r, payload):
+        lease=r['lease']; proc=None; fd=None; killed=False
+        try:
+            require(leaf_supported(),'pidfd required for fixed leaf')
+            # Parent owns the process handle exclusively; never reopen a stored PID.
+            proc=subprocess.Popen([sys.executable,'-I','-S','-c',LEAF_CODE],cwd=self.directory,
+                env={'PATH':os.defpath,'LANG':'C','HOME':str(self.directory)},stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,start_new_session=True)
+            fd=os.pidfd_open(proc.pid)
+            proc.stdin.write(canonical({'kind':r['kind'],'payload':payload}).encode())
+            proc.stdin.close()
+            deadline=time.monotonic()+10
+            while proc.poll() is None:
+                state=self._leaf_state(project,job,lease)
+                if state=='CANCEL_REQUESTED':
+                    try: signal.pidfd_send_signal(fd,signal.SIGKILL); killed=True
+                    except ProcessLookupError: pass # exited before signal; wait below
+                    break
+                require(time.monotonic()<deadline,'leaf timeout')
+                time.sleep(.01)
+            rc=proc.wait(timeout=5)
+            raw=proc.stdout.read(4097)
+            require(len(raw)<=4096,'result exceeds limit')
+            result=json.loads(raw) if rc==0 else None
+            return self._leaf_finish(project,job,lease,result,rc,killed)
+        except BaseException:
+            # No retry or success after uncertain termination; even if cleanup
+            # succeeds, recovery remains pending until explicitly reconciled.
+            if proc is not None:
+                try:
+                    if proc.poll() is None:
+                        if fd is not None: signal.pidfd_send_signal(fd,signal.SIGKILL)
+                        else: proc.kill() # still the owned unreaped direct child
+                    proc.wait(timeout=5)
+                except (OSError,subprocess.TimeoutExpired): pass
+            return self._pending(project,job,lease)
+        finally:
+            if fd is not None: os.close(fd)
+            if proc is not None:
+                if proc.stdin is not None and not proc.stdin.closed: proc.stdin.close()
+                if proc.stdout is not None: proc.stdout.close()
     def run(self, project, job):
+        # No physical-stop claim for arbitrary toolchains; only the fixed leaf
+        # interpreter is cancellable. Never silently rerun a lost execution.
         r = self.claim(project, job)
         try:
             payload = json.loads(r['payload'])
             validate(r['kind'], payload)
             require(digest(canonical([project,r['kind'],payload])) == r['fingerprint'], 'payload integrity mismatch')
-            if r['kind'] == 'sha256':
-                result = {'sha256': digest(payload['text'])}
-            elif r['kind'] == 'delay_probe':
-                time.sleep(payload['milliseconds']/1000)
-                result = {'milliseconds':payload['milliseconds']}
-            else:
-                result = {}
-                for name,args in TOOLS.items():
-                    # No caller-supplied executable, arguments, cwd or environment.
-                    executable = shutil.which(name, path=os.defpath + ':/usr/local/bin')
-                    if not executable:
-                        result[name] = {'status':'NOT_FOUND'}
-                        continue
-                    try:
-                        p = subprocess.run([executable,*args], cwd=self.directory, env={'PATH':os.defpath+':/usr/local/bin','LANG':'C','HOME':str(self.directory)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5, check=False)
-                        result[name] = {'status':'OK' if p.returncode==0 else 'FAILED','exit_code':p.returncode,'version':p.stdout[:2048].decode(errors='replace')}
-                    except (OSError,subprocess.TimeoutExpired):
-                        result[name] = {'status':'FAILED_OR_TIMEOUT'}
-            return self.finish(project,job,r['lease'],result,True)
         except Exception as e:
             return self.finish(project,job,r['lease'],{'error_type':type(e).__name__},False)
+        if r['kind'] in LEAF_KINDS:
+            return self._run_leaf(project,job,r,payload)
+        try:
+            result = {}
+            for name,args in TOOLS.items():
+                executable = shutil.which(name, path=os.defpath + ':/usr/local/bin')
+                if not executable:
+                    result[name] = {'status':'NOT_FOUND'}
+                    continue
+                try:
+                    p = subprocess.run([executable,*args], cwd=self.directory, env={'PATH':os.defpath+':/usr/local/bin','LANG':'C','HOME':str(self.directory)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5, check=False)
+                    result[name] = {'status':'OK' if p.returncode==0 else 'FAILED','exit_code':p.returncode,'version':p.stdout[:2048].decode(errors='replace')}
+                except subprocess.TimeoutExpired:
+                    # subprocess.run waits for its direct child, not necessarily
+                    # descendants. Do not mark the operation terminal or retry.
+                    return self._pending(project,job,r['lease'])
+                except OSError:
+                    result[name] = {'status':'FAILED_TO_START'}
+            return self.finish(project,job,r['lease'],result,True)
+        except Exception:
+            return self._pending(project,job,r['lease'])
     def artifacts(self, project, job):
         r = self.status(project, job)
         require(r['result'] is not None and digest(r['result']) == r['sha'], 'result integrity unavailable or mismatch')
@@ -172,7 +271,7 @@ class Gateway:
             self._row(c, project, job)
             return [dict(x) for x in c.execute('SELECT seq,action,at FROM audit WHERE job=? ORDER BY seq',(job,))]
     def capabilities(self):
-        return {'local':{'operations':sorted(KINDS),'mode':'LOCAL_OWNER','availability':'AVAILABLE','auth':'POSIX filesystem owner; not remote OAuth'},'sites':{'availability':'EXTERNAL_BLOCKER'},'github':{'availability':'NOT_SUPPORTED_IN_LOCAL_ADAPTER'},'remote_executor':{'availability':'NOT_CONNECTED'},'deployment':{'availability':'NOT_SUPPORTED'}}
+        return {'local':{'operations':sorted(KINDS),'mode':'LOCAL_OWNER','availability':'AVAILABLE','auth':'POSIX filesystem owner; not remote OAuth','running_cancel_operations':sorted(LEAF_KINDS) if leaf_supported() else [],'containment':'fixed_leaf_no_spawn; no arbitrary process-tree guarantee'},'sites':{'availability':'EXTERNAL_BLOCKER'},'github':{'availability':'NOT_SUPPORTED_IN_LOCAL_ADAPTER'},'remote_executor':{'availability':'NOT_CONNECTED'},'deployment':{'availability':'NOT_SUPPORTED'}}
     def backup(self, directory):
         dest = private_directory(directory) / 'gateway.sqlite3'
         require(dest != self.path and not dest.exists() and not dest.is_symlink(), 'backup destination must be new')
@@ -208,7 +307,8 @@ class Gateway:
             with closing(sqlite3.connect(temporary)) as c, c:
                 require(c.execute('PRAGMA integrity_check').fetchone()[0]=='ok','restore corrupt')
                 # Never reactivate approvals or running/queued tasks from a snapshot.
-                c.execute("UPDATE jobs SET state='UNKNOWN',lease=NULL WHERE state IN ('PREPARED','QUEUED','RUNNING')")
+                c.execute("UPDATE jobs SET state='UNKNOWN',lease=NULL WHERE state IN ('PREPARED','QUEUED')")
+                c.execute("UPDATE jobs SET state='RECOVERY_PENDING' WHERE state IN ('RUNNING','CANCEL_REQUESTED')")
             with temporary.open('rb') as f: os.fsync(f.fileno())
             os.link(temporary,dest)
             fd=os.open(dest.parent,os.O_RDONLY|os.O_DIRECTORY)

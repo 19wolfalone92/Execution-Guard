@@ -70,7 +70,7 @@ class Qualification(unittest.TestCase):
         r=self.queued(); self.assertEqual(self.g.cancel(P,r['id'])['state'],'CANCELLED')
         with self.assertRaises(ValueError):self.g.run(P,r['id'])
     def test_crash_recovery_and_fencing(self):
-        r=self.queued(kind='delay_probe',payload={'milliseconds':5000})
+        r=self.queued(kind='delay_probe',payload={'milliseconds':500})
         proc=subprocess.Popen([sys.executable,str(Path(__file__).with_name('admin_gateway.py')),'--state',str(self.root/'state'),'run','--job',r['id']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         try:
             deadline=time.monotonic()+3
@@ -80,9 +80,49 @@ class Qualification(unittest.TestCase):
         # Actual process killed; advance test clock for 75-second lease rather than waiting.
         with patch('admin_gateway.time.time',return_value=claimed['deadline']+1):
             self.assertEqual(Gateway(self.root/'state').recover(),1)
-        self.assertEqual(self.g.status(P,r['id'])['state'],'UNKNOWN')
+        self.assertEqual(self.g.status(P,r['id'])['state'],'RECOVERY_PENDING')
         with self.assertRaises(ValueError):self.g.finish(P,r['id'],claimed['lease'],{},True)
         with self.assertRaises(ValueError):self.g.run(P,r['id'])
+    @unittest.skipUnless(sys.platform=='linux' and hasattr(os,'pidfd_open'),'Linux pidfd required')
+    def test_physical_cancel_owned_leaf(self):
+        import select
+        r=self.queued(kind='delay_probe',payload={'milliseconds':5000})
+        captured=[]; real=subprocess.Popen
+        def spawn(*args,**kwargs):
+            child=real(*args,**kwargs); captured.append((child,os.pidfd_open(child.pid))); return child
+        with patch('admin_gateway.subprocess.Popen',side_effect=spawn):
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                f=pool.submit(self.g.run,P,r['id']); deadline=time.monotonic()+3
+                while not captured and time.monotonic()<deadline: time.sleep(.01)
+                self.assertEqual(len(captured),1)
+                child,fd=captured[0]
+                try:
+                    t=time.monotonic(); self.assertEqual(self.g.cancel(P,r['id'])['state'],'CANCEL_REQUESTED')
+                    self.assertIn(self.g.cancel(P,r['id'])['state'],('CANCEL_REQUESTED','CANCELLED'))
+                    self.assertEqual(f.result(timeout=3)['state'],'CANCELLED')
+                    poll=select.poll();poll.register(fd,select.POLLIN);self.assertTrue(poll.poll(0))
+                    self.assertIsNotNone(child.returncode); self.assertEqual(child.returncode,-9)
+                    self.assertLess(time.monotonic()-t,3)
+                    proof=self.g.artifacts(P,r['id'])['result']['termination'];self.assertTrue(proof['pidfd_join']);self.assertTrue(proof['cancel_signal_sent'])
+                    actions=[x['action'] for x in self.g.audit(P,r['id'])];self.assertEqual(actions.count('TERMINATION_CONFIRMED'),1)
+                    with self.assertRaises(ValueError):self.g.run(P,r['id'])
+                    print('pidfd physical cancel ms:',round((time.monotonic()-t)*1000,3),flush=True)
+                finally:os.close(fd)
+    def test_cancel_requested_lease_expiry_never_terminal(self):
+        r=self.queued(kind='delay_probe',payload={'milliseconds':1}); claimed=self.g.claim(P,r['id'])
+        self.assertEqual(self.g.cancel(P,r['id'])['state'],'CANCEL_REQUESTED')
+        with patch('admin_gateway.time.time',return_value=claimed['deadline']+1):
+            self.assertEqual(self.g.recover(),1)
+        self.assertEqual(self.g.status(P,r['id'])['state'],'RECOVERY_PENDING')
+        with self.assertRaises(ValueError):self.g.run(P,r['id'])
+        with self.assertRaises(ValueError):self.g.finish(P,r['id'],claimed['lease'],{},True)
+    def test_leaf_success_without_join_denied(self):
+        r=self.queued(); claimed=self.g.claim(P,r['id'])
+        with self.assertRaises(ValueError):self.g.finish(P,r['id'],claimed['lease'],{'sha256':'fake'},True)
+        self.assertEqual(self.g.status(P,r['id'])['state'],'RUNNING')
+    def test_toolchain_cancel_denied_without_containment(self):
+        r=self.queued(kind='toolchain',payload={});self.g.claim(P,r['id'])
+        with self.assertRaises(ValueError):self.g.cancel(P,r['id'])
     def test_private_directory(self):
         public=self.root/'public'; public.mkdir(mode=0o755)
         with self.assertRaises(ValueError):Gateway(public)
