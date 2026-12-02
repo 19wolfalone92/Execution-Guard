@@ -10,6 +10,8 @@ const config=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
 const script=readdirSync(".oauth-build").filter(x=>/\.(m?js)$/.test(x));
 assert.equal(script.length,1,"Expected one bundled Worker entry point");
 const preview=process.env.EG_TEST_PREVIEW==="1";
+const adminTest=process.env.EG_TEST_ADMIN_GATEWAY==="1";
+assert.ok(!adminTest||preview,"admin qualification requires isolated Preview fixture");
 const host=preview?"https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev":"https://execution-guard.19wolf-alone92.workers.dev";
 const testTickSecret="qualification-only-test-secret-0123456789";
 const resource=host+"/mcp-private";
@@ -27,7 +29,7 @@ const options=scriptPath=>({
   // This is a test-only cap; production Wrangler configuration is unchanged.
   compatibilityDate:config.compatibility_date>"2026-08-06"?"2026-08-06":config.compatibility_date,
   compatibilityFlags:config.compatibility_flags,
-  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",EG_RELEASE_SHA:"b".repeat(40)}:{})},
+  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
   kvNamespaces:["OAUTH_KV"],d1Databases:["DB"],fetchMock:mock,cf:false
 });
 let mf=new Miniflare(options(baselinePath||candidatePath));
@@ -281,7 +283,8 @@ ok(final.state==="succeeded"&&final.result.verified===true,"scheduled task compl
   const proofRead=value(await tool(tokens.access_token,"checkpoint_get",{project:proofSaved.checkpoint}));
   ok(proofRead.found&&proofRead.revision===1&&JSON.parse(proofRead.value).snapshot.sha===headSha&&JSON.parse(proofRead.value).sha256===proofSaved.sha256,"release proof checkpoint read through MCP");
   ok(value(await tool(tokens.access_token,"execution_finalize",proofRef)).verified,"release proof independently finalized");
-  if(preview)for(const rateLimited of [false,true]){
+  // The legacy browser suite is still run unchanged by the separate default Preview CI mode.
+  if(preview&&!adminTest)for(const rateLimited of [false,true]){
     // Execute the exact shared browser MCP suite against protected workerd,
     // using simulated upstream GitHub responses only (not a live OAuth claim).
     const project="eg-qualification-browser-"+crypto.randomUUID(),proofProject=project+"-p",sha="b".repeat(40),target={owner:"19wolfalone92",repo:"Execution-Guard"};
@@ -301,6 +304,35 @@ ok(final.state==="succeeded"&&final.result.verified===true,"scheduled task compl
     console.log("BROWSER SUITE "+JSON.stringify({all:report.all_tools_valid,state:report.state,groups:report.group_failures,tools:report.tools}));
     if(rateLimited){ok(!report.all_tools_valid&&report.tools.github_repository_status.failed===true&&Object.entries(report.tools).filter(([n])=>n!=="github_repository_status").every(([,v])=>v.valid)&&report.state==="SUCCEEDED"&&report.workflow_evidence?.verified,"simulated GitHub 403 is isolated; other 25 tools and DAG continue");}
     else ok(report.all_tools_valid&&report.state==="SUCCEEDED"&&report.workflow_evidence?.verified,"same browser suite exercises all 26 tools and DAG on protected workerd");
+  }
+
+  if(adminTest){
+    const access=tokens.access_token, project="qualification";
+    const permission=value(await tool(access,"admin_permissions"));
+    ok(permission.owner_verified&&permission.administrative_control===false,"administrative extension cannot escalate owner OAuth");
+    for(const n of ["admin_health","executor_health","executor_capabilities"]){
+      const x=value(await tool(access,n));ok(x.bounded_executor==="AVAILABLE"&&x.heavy_executor==="NOT_CONNECTED",n+" distinguishes bounded and heavy execution");
+    }
+    const refs=value(await tool(access,"admin_resource_list"));ok(refs.resources.length===7&&refs.resources.every(x=>x.live_inventory_verified===false),"administrative resource references not overstated");
+    const mockRepo=()=>mock.get("https://api.github.com").intercept({path:"/repos/19wolfalone92/Execution-Guard",method:"GET"}).reply(200,JSON.stringify({id:7,full_name:"19wolfalone92/Execution-Guard",default_branch:"main",private:false,archived:false}),{headers:{"content-type":"application/json"}});
+    mockRepo();
+    const registry=value(await tool(access,"admin_capabilities"));
+    ok(registry.capabilities.find(x=>x.capability_id==="github_public_read").availability==="AVAILABLE"&&registry.capabilities.find(x=>x.capability_id==="sites_control").availability==="EXTERNAL_BLOCKER","actual protected registry probes bounded GitHub and denies absent Sites adapter");
+    mockRepo();
+    const invalid=value(await tool(access,"admin_operation_validate",{operation:"deployment_execute",project}));
+    ok(invalid.validated===false&&invalid.executed===false&&invalid.availability==="EXTERNAL_BLOCKER","unavailable deployment blocked");
+    const prepared=value(await tool(access,"admin_operation_prepare",{operation:"deployment_execute",project}));
+    ok(prepared.prepared===false&&prepared.executed===false,"no invented admin grant");
+    ok(value(await tool(access,"admin_operation_status")).executed===false,"no invented admin execution status");
+    const dedup=value(await tool(access,"executor_submit",{project,idempotency_key:"qualification1",kind:"sha256_verify",payload:{text:"proof",expected_sha256:createHash("sha256").update("proof").digest("hex")}}));
+    ok(dedup.task_id===queued.task_id,"alias uses existing scheduler and same idempotency ledger");
+    ok(value(await tool(access,"executor_status",{project,task_id:queued.task_id})).result.verified===true,"alias reads existing persisted verified result");
+    const cancel=value(await tool(access,"executor_submit",{project,idempotency_key:"admin-cancel-0001",kind:"health_probe",payload:{}}));
+    ok(value(await tool(access,"executor_cancel",{project,task_id:cancel.task_id})).state==="cancelled","alias cancels queued task");
+    ok(Array.isArray(value(await tool(access,"admin_audit",{project:"workflow-qualification",limit:10})).events),"alias reads scoped audit");
+  }else{
+    const hidden=await call("/mcp-private",{method:"POST",headers:{Authorization:"Bearer "+tokens.access_token,"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:2010,method:"tools/call",params:{name:"executor_submit",arguments:{project:"qualification",idempotency_key:"hidden-admin-0001",kind:"health_probe",payload:{}}}})});
+    const hiddenBody=await json(hidden);ok(!!hiddenBody.error||hiddenBody.result?.isError===true,"disabled administrative alias cannot execute");
   }
   const ownedInventory=(await rpc(tokens.access_token,"tools/list")).tools;
   for(const t of ownedInventory){
@@ -323,6 +355,7 @@ ok(final.state==="succeeded"&&final.result.verified===true,"scheduled task compl
   const unchanged=value(await tool(readTokens.access_token,"checkpoint_get",{project:"qualification"}));ok(unchanged.value==="proof"&&unchanged.revision===1,"scope denial leaves data unchanged");
   const allTools=(await rpc(readTokens.access_token,"tools/list")).tools;
   const expectedTools=["task_submit","task_status","task_cancel","whoami","checkpoint_get","checkpoint_put","project_create","project_get","project_update","project_history","project_resume","workflow_create","workflow_start","workflow_status","workflow_pause","workflow_resume","workflow_cancel","workflow_retry","workflow_dependencies_get","task_evidence_get","github_repository_status","github_commit_status","github_workflow_status","execution_audit","execution_finalize","system_health"];
+  if(adminTest)expectedTools.push(...["admin_capabilities","admin_health","admin_permissions","admin_resource_list","admin_operation_validate","admin_operation_prepare","admin_operation_status","executor_health","executor_capabilities","executor_submit","executor_status","executor_cancel","admin_audit"]);
   ok(allTools.length===expectedTools.length&&new Set(allTools.map(t=>t.name)).size===expectedTools.length&&expectedTools.every(n=>allTools.some(t=>t.name===n)),"exactly "+expectedTools.length+" unique MCP tools with unchanged names");
   console.log("MCP TOOL INVENTORY "+JSON.stringify(allTools.map(t=>t.name)));
   for(const t of allTools){
