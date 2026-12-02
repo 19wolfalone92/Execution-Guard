@@ -20,7 +20,8 @@ const validBody=b=>exact(b,['attempt_id','generation','fence','run_id'])&&typeof
 const validClock=(p,now)=>validPolicy(p)&&integer(now)&&p.approved_until_ms>now&&p.billing_verified_until_ms>now;
 const permitMatches=(a,p,now)=>a&&validClock(p,now)&&a.owner===OWNER_ID&&a.project===PROJECT&&a.permit?.repository_id===REPO_ID&&a.permit?.workflow_id===p.workflow_id&&a.permit?.ref===REF&&a.permit?.head===p.head&&a.permit?.tree===p.tree&&a.permit?.operation==='fixed-arithmetic-v1'&&a.permit?.operation_fingerprint===fixedOperationFingerprint&&a.deadline>now&&a.deadline<=Math.min(p.approved_until_ms,p.billing_verified_until_ms)&&a.resources?.cost_microusd===0&&a.resources?.artifact_bytes===0&&a.resources?.github_requests>=16&&a.resources?.wall_ms>=120000;
 export const pilotAudience=(b)=>'https://execution-guard.invalid/agw9/'+b.attempt_id+'/'+b.generation+'/'+b.fence;
-// Limit every response body, including error responses. No redirects, no secrets
+// Explicit manual redirects for pre-2026-12-22 workerd compatibility; every
+// consumer rejects all 3xx without following Location. No secrets
 // in exception messages; streaming is bounded before parsing JSON.
 async function boundedJSON(response,max=262144){
  if(!response.body)throw Error('missing_body');
@@ -37,7 +38,7 @@ const platformFetch=(...args)=>globalThis.fetch(...args);
 const baseHeaders={'Accept':'application/vnd.github+json','User-Agent':'Execution-Guard-AGW9','X-GitHub-Api-Version':'2026-03-10'};
 async function getJSON(fetcher,url,credential){
  const headers={...baseHeaders};if(credential)headers.Authorization='Bearer '+credential;
- const r=await fetcher(url,{method:'GET',headers,redirect:'error',signal:AbortSignal.timeout(10000)});
+ const r=await fetcher(url,{method:'GET',headers,redirect:'manual',signal:AbortSignal.timeout(10000)});
  if(r.status!==200)throw Error('upstream_status');return {data:await boundedJSON(r),link:r.headers.get('Link')||''};
 }
 // Only a separately authorized selected-repository App; never the existing
@@ -59,7 +60,7 @@ async function mintPilotToken(app,policy,now,fetcher){
  if(installation.id!==app.installation_id||installation.app_id!==app.app_id||String(installation.account?.id)!==OWNER_ID||installation.repository_selection!=='selected'||installation.suspended_at!==null||typeof installation.app_slug!=='string'||!/^[a-z0-9][a-z0-9-]{0,99}$/.test(installation.app_slug)||!exact(installation.permissions,Object.keys(permissions))||Object.keys(permissions).some(k=>installation.permissions[k]!==permissions[k]))return null;
  const bot=(await getJSON(fetcher,'https://api.github.com/users/'+encodeURIComponent(installation.app_slug+'[bot]'))).data;
  if(bot.type!=='Bot'||String(bot.id)!==policy.actor_id||bot.login!==installation.app_slug+'[bot]')return null;
- const response=await fetcher(url+'/access_tokens',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify({repository_ids:[REPO_ID],permissions})});
+ const response=await fetcher(url+'/access_tokens',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify({repository_ids:[REPO_ID],permissions})});
  if(response.status!==201){await response.body?.cancel().catch(()=>{});return null;}
  const data=await boundedJSON(response,65536), expiry=Date.parse(data.expires_at);
  if(!tokenFormat(data.token)||!integer(expiry)||expiry<=now||expiry>now+3660000||data.repository_selection!=='selected'||!Array.isArray(data.repositories)||data.repositories.length!==1||data.repositories[0]?.id!==REPO_ID||data.repositories[0]?.full_name!==REPO||!exact(data.permissions,Object.keys(permissions))||Object.keys(permissions).some(k=>data.permissions[k]!==permissions[k]))return null;
@@ -79,7 +80,7 @@ export async function verifyPilotJWT(token,body,policy,now,fetcher=platformFetch
   if((claims.job_workflow_ref!==undefined&&claims.job_workflow_ref!==claims.workflow_ref)||(claims.job_workflow_sha!==undefined&&claims.job_workflow_sha!==claims.workflow_sha))return false;
   if(![claims.iat,claims.nbf,claims.exp].every(integer)||claims.iat>sec+30||claims.nbf>sec||claims.exp<=sec||claims.exp<=claims.iat||claims.exp-claims.iat>600||claims.nbf<claims.iat-60||claims.nbf>=claims.exp||sec-claims.iat>600)return false;
   trace('jwt_claims_valid');
-  const r=await fetcher(JWKS,{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});if(r.status!==200)return false;
+  const r=await fetcher(JWKS,{method:'GET',redirect:'manual',headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});if(r.status!==200)return false;
   trace('jwks_http_ok');
   const keys=(await boundedJSON(r,65536)).keys;if(!Array.isArray(keys)||keys.length>32)return false;
   const matches=keys.filter(k=>object(k)&&k.kid===header.kid);if(matches.length!==1)return false;
@@ -117,7 +118,7 @@ export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fe
   if(!latest||latest.version!==a.version||latest.cancel_requested!==0||latest.quarantined!==0||!permitMatches(latest,policy,sendTime)||credential.expires_ms<=sendTime)return {status:'RECOVERY_PENDING'};
   const grant=await db.prepare(`SELECT a.attempt_id FROM eg_cloud_attempt a JOIN eg_cloud_authorization g ON g.attempt_id=a.attempt_id AND g.fence=a.fence WHERE a.attempt_id=? AND a.version=? AND a.state='DISPATCH_UNCERTAIN' AND a.consumed=1 AND a.cancel_requested=0 AND a.quarantined=0 AND a.deadline>? AND g.revoked=0 AND g.deadline=a.deadline AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?) AND revision=json_extract(a.permit_json,'$.budget_revision') AND valid_until>=a.deadline)=2`).bind(a.attempt_id,a.version,sendTime,OWNER_ID+'/'+PROJECT).first();
   if(!grant||clock()>=a.deadline)return {status:'RECOVERY_PENDING'};
-  const r=await fetcher(API+'/actions/workflows/'+policy.workflow_id+'/dispatches',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({ref:REF,inputs:{attempt_id:a.attempt_id,generation:String(a.generation),fence:a.fence}})});
+  const r=await fetcher(API+'/actions/workflows/'+policy.workflow_id+'/dispatches',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({ref:REF,inputs:{attempt_id:a.attempt_id,generation:String(a.generation),fence:a.fence}})});
   let hint;if(r.status===200){try{const data=await boundedJSON(r,32768);if(integer(data.workflow_run_id))hint=data.workflow_run_id;}catch{/* unknown */}}
   else await r.body?.cancel().catch(()=>{});
   const saved=await recordDispatchResponse(db,a,{http_status:r.status,...(hint?{workflow_run_id:hint}:{})});
