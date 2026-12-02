@@ -22,7 +22,7 @@ mock.get(issuer).intercept({path:'/.well-known/jwks',method:'GET'}).reply(200,JS
 const response=(path,data)=>gh.intercept({path,method:'GET'}).reply(200,JSON.stringify(data),{headers:{'content-type':'application/json'}}).persist();
 const dir=mkdtempSync(join(tmpdir(),'eg-agw9-workerd-'));
 const files=readdirSync('.agw9-build').filter(x=>/\.(m?js)$/.test(x));assert.equal(files.length,1);
-const opts={modules:true,scriptPath:'.agw9-build/'+files[0],compatibilityDate:'2026-08-06',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1Persist:join(dir,'d1'),kvPersist:join(dir,'kv'),d1Databases:['DB'],kvNamespaces:['OAUTH_KV'],bindings:{EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-only',EG_AGW9_ADMISSION_ENABLED:'true',EG_AGW9_POLICY_JSON:JSON.stringify(policy)},fetchMock:mock,cf:false};
+const opts={modules:true,scriptPath:'.agw9-build/'+files[0],compatibilityDate:'2026-08-06',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1Persist:join(dir,'d1'),kvPersist:join(dir,'kv'),d1Databases:['DB'],kvNamespaces:['OAUTH_KV'],bindings:{EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-only',EG_AGW9_ADMISSION_ENABLED:'true',EG_AGW9_QUALIFICATION_TRACE:'true',EG_AGW9_POLICY_JSON:JSON.stringify(policy)},fetchMock:mock,cf:false};
 let mf, count=0;
 const pass=(ok,label)=>{assert.ok(ok,label);count++;console.log('PASS '+label);};
 try{
@@ -46,7 +46,7 @@ try{
  response(root+'/actions/workflows/999/runs?'+q,{total_count:1,workflow_runs:[run]});response(root+'/git/commits/'+policy.head,{sha:policy.head,tree:{sha:policy.tree}});response(root+'/actions/runs/123',run);
  const call=(host=PREVIEW_HOST)=>mf.dispatchFetch(host+'/qualification/agw9/admit',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual'});
  pass((await call(HOST)).status===404,'production origin denied');
- const res=await Promise.all([call(),call()]);const statuses=res.map(x=>x.status).sort();pass(JSON.stringify(statuses)==='[200,403]','two concurrent requests exactly one authenticated admission');
+ const res=await Promise.all([call(),call()]);const statuses=res.map(x=>x.status).sort();console.log('AGW9_CONCURRENT_STATUSES='+JSON.stringify(statuses));const state=await reload();console.log('AGW9_LEDGER_STATE='+JSON.stringify(Object.fromEntries(['state','version','execution_claimed','run_id','quarantined'].map(k=>[k,state[k]]))));pass(JSON.stringify(statuses)==='[200,403]','two concurrent requests exactly one authenticated admission');
  pass((await reload()).execution_claimed===1,'D1 execution claim persisted');
  pass((await call()).status===403,'replay denied');
  await mf.dispose();mf=new Miniflare(opts);await mf.ready;db=await mf.getD1Database('DB');

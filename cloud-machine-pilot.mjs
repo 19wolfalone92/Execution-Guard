@@ -65,9 +65,10 @@ async function mintPilotToken(app,policy,now,fetcher){
 }
 // All claims below are checked after a real RSA signature validation. The
 // expected custom audience is scoped to one attempt and generation. It is not a secret.
-export async function verifyPilotJWT(token,body,policy,now,fetcher=fetch){
+export async function verifyPilotJWT(token,body,policy,now,fetcher=fetch,trace=()=>{}){
  try{
   if(!validBody(body)||!validClock(policy,now)||typeof token!=='string'||token.length>16384)return false;
+  trace('jwt_input_valid');
   const parts=token.split('.');if(parts.length!==3)return false;
   const [h,c,s]=parts, header=parse(h), claims=parse(c), signature=b64(s);
   if(header.alg!=='RS256'||typeof header.kid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(header.kid)||header.crit!==undefined||header.jku!==undefined||header.jwk!==undefined||header.x5u!==undefined)return false;
@@ -75,14 +76,18 @@ export async function verifyPilotJWT(token,body,policy,now,fetcher=fetch){
   if(claims.iss!==ISSUER||claims.aud!==pilotAudience(body)||claims.sub!=='repo:'+REPO+':ref:refs/heads/'+REF||claims.repository!==REPO||claims.repository_id!==String(REPO_ID)||claims.repository_owner_id!==OWNER_ID||claims.event_name!=='workflow_dispatch'||claims.ref!=='refs/heads/'+REF||claims.ref_type!=='branch'||claims.sha!==policy.head||claims.workflow_ref!==REPO+'/'+WORKFLOW+'@refs/heads/'+REF||claims.workflow_sha!==policy.head||claims.runner_environment!=='github-hosted'||claims.run_id!==String(body.run_id)||claims.run_attempt!=='1'||claims.actor_id!==policy.actor_id||claims.environment!==undefined||typeof claims.jti!=='string'||claims.jti.length<1||claims.jti.length>128)return false;
   if((claims.job_workflow_ref!==undefined&&claims.job_workflow_ref!==claims.workflow_ref)||(claims.job_workflow_sha!==undefined&&claims.job_workflow_sha!==claims.workflow_sha))return false;
   if(![claims.iat,claims.nbf,claims.exp].every(integer)||claims.iat>sec+30||claims.nbf>sec||claims.exp<=sec||claims.exp<=claims.iat||claims.exp-claims.iat>600||claims.nbf<claims.iat-60||claims.nbf>=claims.exp||sec-claims.iat>600)return false;
+  trace('jwt_claims_valid');
   const r=await fetcher(JWKS,{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});if(r.status!==200)return false;
+  trace('jwks_http_ok');
   const keys=(await boundedJSON(r,65536)).keys;if(!Array.isArray(keys)||keys.length>32)return false;
   const matches=keys.filter(k=>object(k)&&k.kid===header.kid);if(matches.length!==1)return false;
   const k=matches[0];if(k.kty!=='RSA'||(k.alg!==undefined&&k.alg!=='RS256')||(k.use!==undefined&&k.use!=='sig')||(k.key_ops!==undefined&&(!Array.isArray(k.key_ops)||!k.key_ops.includes('verify')))||k.d!==undefined||k.e!=='AQAB')return false;
   const modulus=b64(k.n);if(modulus.length<256||modulus.length>512||modulus[0]<128||signature.length!==modulus.length)return false;
+  trace('jwks_key_valid');
   const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:k.n,e:k.e,alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-  return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,signature,new TextEncoder().encode(h+'.'+c));
- }catch{return false;}
+  const verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,signature,new TextEncoder().encode(h+'.'+c));
+  trace(verified?'jwt_signature_valid':'jwt_signature_denied');return verified;
+ }catch{trace('jwt_error');return false;}
 }
 // Fixed preflight and at most one external POST. Budget/permit policy is trusted
 // operator data. It is NOT a substitute for real provider quota verification.
@@ -125,22 +130,27 @@ function normalized(r,a,policy){
 }
 // Runner admission does not infer a run from a JWT alone. It independently
 // correlates a complete, bounded list, then rechecks the exact run and commit.
-export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetcher=fetch,storageReady=async()=>false}={}){
+export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetcher=fetch,storageReady=async()=>false,trace=()=>{}}={}){
  const now=clock();
- if(!await verifyPilotJWT(token,body,policy,now,fetcher))return false;
+ if(!await verifyPilotJWT(token,body,policy,now,fetcher,trace))return false;
  try{
   if(!await storageReady())return false;
+  trace('storage_ready');
   let a=await readCloudAttempt(db,OWNER_ID,PROJECT,body.attempt_id);
   if(!permitMatches(a,policy,now)||a.generation!==body.generation||a.fence!==body.fence||a.consumed!==1||a.execution_claimed!==0||a.cancel_requested!==0||a.quarantined!==0)return false;
+  trace('ledger_eligible');
   const q=new URLSearchParams({head_sha:policy.head,event:'workflow_dispatch',branch:REF,per_page:'100'});
   const list=await getJSON(fetcher,API+'/actions/workflows/'+policy.workflow_id+'/runs?'+q);
+  trace('run_list_read');
   const rows=list.data.workflow_runs;
   if(!Array.isArray(rows)||rows.length>100||list.data.total_count!==rows.length||/rel="next"/.test(list.link))return false;
   const correlated=rows.filter(r=>r?.display_title===correlationTitle(a)||r?.id===a.run_id);
   const commit=(await getJSON(fetcher,API+'/git/commits/'+policy.head)).data;
   if(commit.sha!==policy.head||commit.tree?.sha!==policy.tree)return false;
+  trace('git_tree_valid');
   a=await reconcileCloudRun(db,a,correlated.map(r=>normalized(r,a,policy)),{complete:true});
   if(!a||a.quarantined||a.run_id!==body.run_id||a.cancel_requested!==0||a.execution_claimed!==0||a.state!=='RUNNING')return false;
+  trace('reconciliation_valid');
   const live=(await getJSON(fetcher,API+'/actions/runs/'+body.run_id)).data;
   const observation=normalized(live,a,policy);
   // Direct authoritative disagreement is not a transient negative lookup.
@@ -154,9 +164,10 @@ export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetc
   // Recheck the already verified JWT's expiry after network delays.
   const expiry=parse(token.split('.')[1]).exp*1000;
   if(fresh>=expiry||!permitMatches(a,policy,fresh))return false;
+  trace('run_identity_valid');
   const result=await claimCloudExecutionOnce(db,a,observation,fresh);
-  return !!result;
- }catch{return false;}
+  trace(result?'grant_committed':'grant_denied');return !!result;
+ }catch{trace('admission_error');return false;}
 }
 // Preview route is disabled unless an owner separately configures all fields.
 // No raw error, token or response from GitHub is returned or logged.
@@ -166,12 +177,15 @@ export async function pilotAdmissionRoute(request,env,{origin,storageReady,fetch
  if(request.method!=='POST'||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return deny(405);
  try{
   const authorization=request.headers.get('Authorization')||'';
+  const trace=env.EG_AGW9_QUALIFICATION_TRACE==='true'?code=>console.info('AGW9_TRACE '+code):()=>{};
+  trace('preview_route');
   if(!authorization.startsWith('Bearer ')||authorization.length>16400||typeof env.EG_AGW9_POLICY_JSON!=='string'||env.EG_AGW9_POLICY_JSON.length>2048)return deny();
   const policy=JSON.parse(env.EG_AGW9_POLICY_JSON);if(!validClock(policy,clock()))return deny();
   const body=await boundedJSON(new Response(request.body),1024);
-  if(typeof env.DB?.withSession!=='function')return deny();
-  const db=env.DB.withSession('first-primary');
-  const ok=await admitPilotRunner(db,body,authorization.slice(7),policy,{clock,fetcher,storageReady});
+  trace('request_parsed');
+  if(typeof env.DB?.withSession!=='function'){trace('session_unavailable');return deny();}
+  const db=env.DB.withSession('first-primary');trace('session_ready');
+  const ok=await admitPilotRunner(db,body,authorization.slice(7),policy,{clock,fetcher,storageReady,trace});
   return ok?Response.json({admitted:true},{headers:{'Cache-Control':'no-store'}}):deny();
  }catch{return deny();}
 }
