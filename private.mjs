@@ -65,7 +65,7 @@ const tools = [
   def("execution_finalize","Independently re-check workflow terminal state and the SHA-256 integrity of each stored result.",workflowRef,["project","workflow_id"]),
   def("system_health","Read database, persistence probe and per-owner workload counts.",{},[])
 ];
-tools.push(...administrativeTools(def,tools));
+const adminTools=administrativeTools(def,tools);
 function json(value, status=200) { return Response.json(value,{status,headers:{"Cache-Control":"no-store"}}); }
 function validArgs(args,keys) {return args && typeof args==="object" && !Array.isArray(args) && Object.keys(args).length===keys.length && keys.every(k=>Object.hasOwn(args,k));}
 // Validate the declared schema centrally before any tool handler, including types
@@ -150,12 +150,15 @@ export async function privateFetch(request,env,ctx) {
       return reply({environment:"preview",executed:result.executed});
     }catch{return rpcError(-32603,"Qualification tick failed");}
   }
-  if(m.method==="tools/list")return reply({tools});
+  // Experimental surface is off by default and cannot activate in production.
+  const activeAdmin=env.EG_ENVIRONMENT==="preview"&&env.EG_ADMIN_GATEWAY_ENABLED==="true"&&await previewStorageReady(env).catch(()=>false);
+  const inventory=activeAdmin?[...tools,...adminTools]:tools;
+  if(m.method==="tools/list")return reply({tools:inventory});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
-  const requestedName=m.params?.name,name=canonicalAdminName(requestedName),args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
-  const definition=tools.find(t=>t.name===requestedName);
+  const requestedName=m.params?.name,name=activeAdmin?canonicalAdminName(requestedName):requestedName,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
+  const definition=inventory.find(t=>t.name===requestedName);
   if(definition&&(!writeNames.has(name)||ctx.auth.scope.includes(WRITE))&&!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid arguments");
-  try {
+  if(activeAdmin)try {
     const admin=await handleAdministrative(name,args,ctx.auth.scope,{health:()=>systemHealth(env.DB,owner,{}),github:()=>githubRepositoryStatus({owner:"19wolfalone92",repo:"Execution-Guard"},githubReadFetcher(env))});
     if(admin!==undefined)return result(admin,!!admin.error);
   }catch{return result({error:"administrative_probe_error"},true);}
