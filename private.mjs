@@ -1,4 +1,5 @@
 import { githubReadFetcher } from "./github-read.mjs";
+import { administrativeTools, canonicalAdminName, handleAdministrative } from "./administrative.mjs";
 import { isOwner, READ, WRITE, authHost, PREVIEW_HOST, previewStorageReady } from "./security.mjs";
 import { taskSubmit, taskStatus, taskCancel } from "./tasks.mjs";
 import {
@@ -64,6 +65,7 @@ const tools = [
   def("execution_finalize","Independently re-check workflow terminal state and the SHA-256 integrity of each stored result.",workflowRef,["project","workflow_id"]),
   def("system_health","Read database, persistence probe and per-owner workload counts.",{},[])
 ];
+tools.push(...administrativeTools(def,tools));
 function json(value, status=200) { return Response.json(value,{status,headers:{"Cache-Control":"no-store"}}); }
 function validArgs(args,keys) {return args && typeof args==="object" && !Array.isArray(args) && Object.keys(args).length===keys.length && keys.every(k=>Object.hasOwn(args,k));}
 // Validate the declared schema centrally before any tool handler, including types
@@ -150,9 +152,13 @@ export async function privateFetch(request,env,ctx) {
   }
   if(m.method==="tools/list")return reply({tools});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
-  const name=m.params?.name,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
-  const definition=tools.find(t=>t.name===name);
+  const requestedName=m.params?.name,name=canonicalAdminName(requestedName),args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
+  const definition=tools.find(t=>t.name===requestedName);
   if(definition&&(!writeNames.has(name)||ctx.auth.scope.includes(WRITE))&&!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid arguments");
+  try {
+    const admin=await handleAdministrative(name,args,ctx.auth.scope,{health:()=>systemHealth(env.DB,owner,{}),github:()=>githubRepositoryStatus({owner:"19wolfalone92",repo:"Execution-Guard"},githubReadFetcher(env))});
+    if(admin!==undefined)return result(admin,!!admin.error);
+  }catch{return result({error:"administrative_probe_error"},true);}
   if(name==="whoami"){if(!validArgs(args,[]))return rpcError(-32602,"Invalid arguments");return result({authenticated:true,owner_verified:true,scopes:ctx.auth.scope});}
   if(["task_submit","task_status","task_cancel"].includes(name)){
     if(name!=="task_status"&&!ctx.auth.scope.includes(WRITE))return reply({isError:true,content:[{type:"text",text:"Write scope required"}],_meta:writeChallenge("Task write scope required",env)});
