@@ -1,0 +1,57 @@
+// Actual workerd + isolated disposable D1/KV emulator; all upstream network mocked.
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,randomUUID} from 'node:crypto';
+import {mkdtempSync,rmSync,readdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {Miniflare,createFetchMock} from 'miniflare';
+import * as L from '../cloud-dispatch-ledger.mjs';
+import {pilotAudience} from '../cloud-machine-pilot.mjs';
+import {PREVIEW_HOST,HOST} from '../security.mjs';
+const owner='336868992',project='execution-guard-admin-gateway',rid=1471469300,repo='19wolfalone92/Execution-Guard',ref='feature/administrative-gateway-agw1-20261202',workflow='.github/workflows/cloud-machine-pilot.yml',issuer='https://token.actions.githubusercontent.com';
+const now=Date.now(), sec=Math.floor(now/1000);
+const policy={head:'a'.repeat(40),tree:'b'.repeat(40),workflow_id:999,actor_id:'12345',approved_until_ms:now+240000,billing_verified_until_ms:now+240000};
+const resources=Object.fromEntries(L.RESOURCES.map(k=>[k,k==='cost_microusd'||k==='artifact_bytes'?0:k==='slots'?1:k==='wall_ms'?120000:k==='github_requests'?16:10]));
+const limits=Object.fromEntries(Object.entries(resources).map(([k,v])=>[k,v*10]));
+const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+const key={...publicKey.export({format:'jwk'}),kid:'agw9-fixture-only',alg:'RS256',use:'sig'};
+const mock=createFetchMock();mock.disableNetConnect();
+const root='/repos/'+repo;
+const gh=mock.get('https://api.github.com');
+mock.get(issuer).intercept({path:'/.well-known/jwks',method:'GET'}).reply(200,JSON.stringify({keys:[key]}),{headers:{'content-type':'application/json'}}).persist();
+const response=(path,data)=>gh.intercept({path,method:'GET'}).reply(200,JSON.stringify(data),{headers:{'content-type':'application/json'}}).persist();
+const dir=mkdtempSync(join(tmpdir(),'eg-agw9-workerd-'));
+const files=readdirSync('.agw9-build').filter(x=>/\.(m?js)$/.test(x));assert.equal(files.length,1);
+const opts={modules:true,scriptPath:'.agw9-build/'+files[0],compatibilityDate:'2026-08-06',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1Persist:join(dir,'d1'),kvPersist:join(dir,'kv'),d1Databases:['DB'],kvNamespaces:['OAUTH_KV'],bindings:{EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-only',EG_AGW9_ADMISSION_ENABLED:'true',EG_AGW9_POLICY_JSON:JSON.stringify(policy)},fetchMock:mock,cf:false};
+let mf, count=0;
+const pass=(ok,label)=>{assert.ok(ok,label);count++;console.log('PASS '+label);};
+try{
+ mf=new Miniflare(opts);await mf.ready;
+ let db=await mf.getD1Database('DB');
+ await db.exec('CREATE TABLE eg_preview_identity(id INTEGER PRIMARY KEY,value TEXT NOT NULL);');
+ await db.exec("INSERT INTO eg_preview_identity VALUES(1,'execution-guard-preview-v1');");
+ await (await mf.getKVNamespace('OAUTH_KV')).put('eg:preview:identity','execution-guard-preview-v1');
+ await L.initializeCloudLedger(db);await L.configureCloudBudget(db,'system',1,now+240000,limits);await L.configureCloudBudget(db,owner+'/'+project,1,now+240000,limits);
+ const p={owner,project,logical_id:randomUUID(),attempt_id:randomUUID(),generation:1,authorization_revision:1,repository_id:rid,workflow_id:policy.workflow_id,ref,head:policy.head,tree:policy.tree,operation:'fixed-arithmetic-v1',operation_fingerprint:L.fixedOperationFingerprint,deadline_ms:now+180000,budget_revision:1,resources};
+ pass(await L.registerCloudAuthorization(db,p,now),'D1 explicit operation authorization');
+ let a=(await L.commitCloudIntent(db,p,now)).attempt;pass(a?.state==='DISPATCH_INTENT_COMMITTED','D1 atomic intent');
+ a=await L.claimDispatchOnce(db,a,now);pass(a?.consumed===1,'D1 durable dispatch claim; no actual dispatch');
+ const body={attempt_id:a.attempt_id,generation:a.generation,fence:a.fence,run_id:123};
+ const claims={iss:issuer,aud:pilotAudience(body),sub:'repo:'+repo+':ref:refs/heads/'+ref,repository:repo,repository_id:String(rid),repository_owner_id:owner,event_name:'workflow_dispatch',ref:'refs/heads/'+ref,ref_type:'branch',sha:policy.head,workflow_ref:repo+'/'+workflow+'@refs/heads/'+ref,workflow_sha:policy.head,runner_environment:'github-hosted',run_id:'123',run_attempt:'1',actor_id:policy.actor_id,jti:'fixture-workerd-only',iat:sec-1,nbf:sec-1,exp:sec+120};
+ const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+ const msg=encode({alg:'RS256',kid:key.kid})+'.'+encode(claims);
+ const token=msg+'.'+sign('RSA-SHA256',Buffer.from(msg),privateKey).toString('base64url');
+ const run={id:123,run_attempt:1,repository:{id:rid},head_repository:{id:rid},actor:{id:12345,type:'Bot'},triggering_actor:{id:12345,type:'Bot'},workflow_id:999,path:workflow,event:'workflow_dispatch',head_branch:ref,head_sha:policy.head,display_title:L.correlationTitle(a),status:'in_progress',conclusion:null};
+ const q=new URLSearchParams({head_sha:policy.head,event:'workflow_dispatch',branch:ref,per_page:'100'});
+ response(root+'/actions/workflows/999/runs?'+q,{total_count:1,workflow_runs:[run]});response(root+'/git/commits/'+policy.head,{sha:policy.head,tree:{sha:policy.tree}});response(root+'/actions/runs/123',run);
+ const call=(host=PREVIEW_HOST)=>mf.dispatchFetch(host+'/qualification/agw9/admit',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual'});
+ pass((await call(HOST)).status===404,'production origin denied');
+ const res=await Promise.all([call(),call()]);const statuses=res.map(x=>x.status).sort();pass(JSON.stringify(statuses)==='[200,403]','two concurrent requests exactly one authenticated admission');
+ pass((await reload()).execution_claimed===1,'D1 execution claim persisted');
+ pass((await call()).status===403,'replay denied');
+ await mf.dispose();mf=new Miniflare(opts);await mf.ready;db=await mf.getD1Database('DB');
+ pass((await reload()).execution_claimed===1,'workerd restart retains execution grant');
+ pass((await call()).status===403,'replay after workerd restart denied');
+ console.log('AGW9_WORKERD_PASS='+count+'; scope=local emulator with fixture JWT and mock GitHub APIs, NOT hosted D1');
+ async function reload(){return L.readCloudAttempt(db,owner,project,a.attempt_id);}
+}finally{await mf?.dispose();rmSync(dir,{recursive:true,force:true});}

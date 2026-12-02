@@ -1,0 +1,64 @@
+# AGW9 review candidate. Not registered in main, not authorized for dispatch.
+name: Cloud machine pilot
+on:
+  workflow_dispatch:
+    inputs:
+      attempt_id:
+        type: string
+        required: true
+      generation:
+        type: string
+        required: true
+      fence:
+        type: string
+        required: true
+run-name: eg:${{ inputs.attempt_id }}:${{ inputs.fence }}
+permissions: {}
+jobs:
+  pilot:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.ref == 'refs/heads/feature/administrative-gateway-agw1-20261202' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      id-token: write
+    steps:
+      - name: Authenticated admission then fixed operation
+        env:
+          EG_ATTEMPT: ${{ inputs.attempt_id }}
+          EG_GENERATION: ${{ inputs.generation }}
+          EG_FENCE: ${{ inputs.fence }}
+        run: |
+          python3 -I - <<'PY'
+          import os, re, json, hashlib, urllib.parse, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          def require(value):
+              if not value: raise ValueError('rejected')
+          def request(url, headers, body=None):
+              with opener.open(urllib.request.Request(url, data=body, headers=headers), timeout=12) as res:
+                  require(res.status == 200)
+                  raw=res.read(32769); require(len(raw)<=32768)
+                  return json.loads(raw)
+          try:
+              a=os.environ['EG_ATTEMPT']; g=os.environ['EG_GENERATION']; f=os.environ['EG_FENCE']; run=os.environ['GITHUB_RUN_ID']
+              require(re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',a))
+              require(re.fullmatch(r'[1-9][0-9]{0,14}',g) and re.fullmatch(r'[0-9a-f]{64}',f) and re.fullmatch(r'[1-9][0-9]{0,15}',run))
+              require(os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='workflow_dispatch')
+              require(os.environ['GITHUB_REF']=='refs/heads/feature/administrative-gateway-agw1-20261202')
+              audience='https://execution-guard.invalid/agw9/'+a+'/'+g+'/'+f
+              url=urllib.parse.urlsplit(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'])
+              require(url.scheme=='https' and url.hostname and url.hostname.endswith('.actions.githubusercontent.com') and not url.username and not url.password and url.port in (None,443) and not url.fragment)
+              query=urllib.parse.parse_qsl(url.query,keep_blank_values=True); require(not any(k=='audience' for k,v in query))
+              url=urllib.parse.urlunsplit(url._replace(query=urllib.parse.urlencode(query+[('audience',audience)])))
+              token=request(url,{'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})['value']
+              require(isinstance(token,str) and 0<len(token)<=16384)
+              body=json.dumps({'attempt_id':a,'generation':int(g),'fence':f,'run_id':int(run)},separators=(',',':')).encode()
+              admitted=request('https://audit-oauth-e2e-20261125-execution-guard.19wolf-alone92.workers.dev/qualification/agw9/admit',{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body)
+              require(admitted=={'admitted':True})
+              # No checkout, secret, dynamic command, subprocess, cache or artifact.
+              print('EG_AGW9_FIXED_OUTPUT_SHA256='+hashlib.sha256(str(6*7).encode()).hexdigest())
+          except Exception:
+              raise SystemExit('AGW9 admission or fixed operation rejected') from None
+          PY

@@ -150,3 +150,35 @@ jobs:
           node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(":memory:");console.log("AGW8_SQLITE="+db.prepare("SELECT sqlite_version() AS v").get().v);db.close()'
           sha256sum cloud-dispatch-ledger.mjs test/cloud-dispatch-ledger.test.mjs
           node --test test/cloud-dispatch-ledger.test.mjs
+
+  machine-agw9:
+    # New qualification only. No machine or Production credential, no deploy.
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == 'f824e337e42d1d5192d71144dcabf4129a575731' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: New AGW9 RSA, App authorization, dispatch and admission tests
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = 'f824e337e42d1d5192d71144dcabf4129a575731'
+          printf 'AGW9_HEAD=%s\nAGW9_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum cloud-machine-pilot.mjs test/cloud-machine-pilot.test.mjs qualification/agw9-workerd.mjs gateway.mjs .github/workflows/cloud-machine-pilot.yml
+          node --test test/cloud-machine-pilot.test.mjs test/preview-isolation.test.mjs
+      - name: Isolated workerd D1 and KV qualification only
+        run: |
+          set -eu
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs

@@ -1,3 +1,4 @@
+import { pilotAdmissionRoute } from "./cloud-machine-pilot.mjs";
 import { recoveryQualification } from "./recovery-qualification.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { timingSafeEqual, createHash } from "node:crypto";
@@ -172,6 +173,8 @@ const gateway=gatewayRoute(publicWorker,provider);
 const previewGateway=gatewayRoute(publicWorker,previewProvider);
 export default {...gateway,async fetch(request,env,ctx){
   const url=new URL(request.url);
+  // AGW9 candidate only; disabled by default and guarded by isolated Preview markers.
+  if(url.pathname==="/qualification/agw9/admit")return pilotAdmissionRoute(request,env,{origin:PREVIEW_HOST,storageReady:()=>previewStorageReady(env)});
   if(url.pathname.startsWith("/qualification/oauth"))return browserQualificationRoute(request,env);
   if(url.pathname==="/qualification/version"){
     const immutable=/^https:\/\/[a-f0-9]{8}-execution-guard\.19wolf-alone92\.workers\.dev$/.test(url.origin);
