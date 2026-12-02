@@ -2,7 +2,7 @@ name: Cloud Fabric bounded qualification
 on:
   push:
     branches: [feature/administrative-gateway-agw1-20261202]
-    paths: ['.github/workflows/cloud-fabric-qualification.yml']
+    paths: ['.github/workflows/cloud-fabric-qualification.yml', 'cloud-dispatch-ledger.mjs', 'test/cloud-dispatch-ledger.test.mjs']
 permissions: {}
 concurrency:
   group: agw7-bounded-qualification
@@ -120,3 +120,33 @@ jobs:
           receipt={"schema":"agw7-cloud-dag-receipt-v1","result":r,"verified_upstream_job_ids":[jobs[n]["id"] for n in ("admit","execute")],"scope":"public fixed workflow; no dispatch credential, no general sandbox, no artifact storage","verified":True}
           print("EG_AGW7_RECEIPT "+canonical(receipt))
           PY
+
+  ledger-agw8:
+    # AGW7 jobs retain their original parent restriction. Only this new fixture
+    # may execute for the first AGW8 candidate commit. No rerun or paid runner.
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '4f75af90aaa95925e66a12d919a913ccfaa2ff3b' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Verify the exact candidate and execute bounded SQLite ledger tests
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = '4f75af90aaa95925e66a12d919a913ccfaa2ff3b'
+          printf 'AGW8_HEAD=%s\n' "$GITHUB_SHA"
+          printf 'AGW8_TREE=%s\n' "$(git rev-parse HEAD^{tree})"
+          node --version
+          node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(":memory:");console.log("AGW8_SQLITE="+db.prepare("SELECT sqlite_version() AS v").get().v);db.close()'
+          sha256sum cloud-dispatch-ledger.mjs test/cloud-dispatch-ledger.test.mjs
+          node --test test/cloud-dispatch-ledger.test.mjs
