@@ -1,0 +1,24 @@
+name: Administrative Gateway isolated qualification
+on:
+  push:
+    branches: [feature/administrative-gateway-agw1-20261202]
+    paths: ['.github/workflows/administrative-gateway-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: python3 -W error::ResourceWarning -m unittest discover -s administrative_gateway
+      - run: npx wrangler deploy --dry-run --outdir .oauth-build
+      - run: EG_TEST_PREVIEW=1 node qualification/oauth-runtime.mjs
+      - run: EG_TEST_PREVIEW=1 EG_TEST_ADMIN_GATEWAY=1 node qualification/oauth-runtime.mjs
