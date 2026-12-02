@@ -153,7 +153,7 @@ jobs:
 
   machine-agw9:
     # New qualification only. No machine or Production credential, no deploy.
-    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '2e463d3b3964ecd6308abceb53f4f954b50042d6' && github.run_attempt == 1
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '0b77b4899df074d9423ec1438af5143a463b93eb' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -172,7 +172,7 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^1)" = '2e463d3b3964ecd6308abceb53f4f954b50042d6'
+          test "$(git rev-parse HEAD^1)" = '0b77b4899df074d9423ec1438af5143a463b93eb'
           printf 'AGW9_HEAD=%s\nAGW9_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
           sha256sum cloud-machine-pilot.mjs test/cloud-machine-pilot.test.mjs qualification/agw9-workerd.mjs gateway.mjs .github/workflows/cloud-machine-pilot.yml
           node --test test/cloud-machine-pilot.test.mjs test/preview-isolation.test.mjs

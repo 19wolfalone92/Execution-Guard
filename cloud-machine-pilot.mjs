@@ -32,6 +32,8 @@ async function boundedJSON(response,max=262144){
 }
 const b64=s=>{if(typeof s!=='string'||!s.length||!/^[A-Za-z0-9_-]+$/.test(s)||s.length%4===1)throw Error('bad_base64');const b=Buffer.from(s,'base64url');if(b.toString('base64url')!==s)throw Error('noncanonical_base64');return b;};
 const parse=s=>{const x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b64(s)));if(!object(x))throw Error('bad_json');return x;};
+// workerd's global fetch must retain its receiver when passed as a callback.
+const platformFetch=(...args)=>globalThis.fetch(...args);
 const baseHeaders={'Accept':'application/vnd.github+json','User-Agent':'Execution-Guard-AGW9','X-GitHub-Api-Version':'2026-03-10'};
 async function getJSON(fetcher,url,credential){
  const headers={...baseHeaders};if(credential)headers.Authorization='Bearer '+credential;
@@ -65,7 +67,7 @@ async function mintPilotToken(app,policy,now,fetcher){
 }
 // All claims below are checked after a real RSA signature validation. The
 // expected custom audience is scoped to one attempt and generation. It is not a secret.
-export async function verifyPilotJWT(token,body,policy,now,fetcher=fetch,trace=()=>{}){
+export async function verifyPilotJWT(token,body,policy,now,fetcher=platformFetch,trace=()=>{}){
  try{
   if(!validBody(body)||!validClock(policy,now)||typeof token!=='string'||token.length>16384)return false;
   trace('jwt_input_valid');
@@ -87,12 +89,12 @@ export async function verifyPilotJWT(token,body,policy,now,fetcher=fetch,trace=(
   const key=await crypto.subtle.importKey('jwk',{kty:'RSA',n:k.n,e:k.e,alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
   const verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,signature,new TextEncoder().encode(h+'.'+c));
   trace(verified?'jwt_signature_valid':'jwt_signature_denied');return verified;
- }catch{trace('jwt_error');return false;}
+ }catch(e){trace('jwt_error');trace(e instanceof TypeError?'jwt_type_error':e instanceof DOMException?'jwt_dom_error':'jwt_other_error');return false;}
 }
 // Fixed preflight and at most one external POST. Budget/permit policy is trusted
 // operator data. It is NOT a substitute for real provider quota verification.
 // Acknowledgement loss at any point is fail-closed. No scheduler wiring here.
-export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fetcher=fetch}={}){
+export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fetcher=platformFetch}={}){
  const now=clock();
  if(!validClock(policy,now)||!appConfig(app)||!attempt||typeof attempt.attempt_id!=='string'||!uuid.test(attempt.attempt_id))return {status:'DENIED'};
  let a;try{a=await readCloudAttempt(db,OWNER_ID,PROJECT,attempt.attempt_id);if(!permitMatches(a,policy,now)||a.version!==attempt.version||a.fence!==attempt.fence)return {status:'DENIED'};
@@ -130,7 +132,7 @@ function normalized(r,a,policy){
 }
 // Runner admission does not infer a run from a JWT alone. It independently
 // correlates a complete, bounded list, then rechecks the exact run and commit.
-export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetcher=fetch,storageReady=async()=>false,trace=()=>{}}={}){
+export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetcher=platformFetch,storageReady=async()=>false,trace=()=>{}}={}){
  const now=clock();
  if(!await verifyPilotJWT(token,body,policy,now,fetcher,trace))return false;
  try{
@@ -171,7 +173,7 @@ export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetc
 }
 // Preview route is disabled unless an owner separately configures all fields.
 // No raw error, token or response from GitHub is returned or logged.
-export async function pilotAdmissionRoute(request,env,{origin,storageReady,fetcher=fetch,clock=Date.now}={}){
+export async function pilotAdmissionRoute(request,env,{origin,storageReady,fetcher=platformFetch,clock=Date.now}={}){
  const deny=(status=403)=>Response.json({admitted:false},{status,headers:{'Cache-Control':'no-store'}});
  if(env?.EG_ENVIRONMENT!=='preview'||env?.EG_OWNER_GITHUB_ID!==OWNER_ID||env?.EG_AGW9_ADMISSION_ENABLED!=='true'||!origin||new URL(request.url).origin!==origin||new URL(request.url).pathname!=='/qualification/agw9/admit')return deny(404);
  if(request.method!=='POST'||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return deny(405);
