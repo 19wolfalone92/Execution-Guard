@@ -145,6 +145,23 @@ class Qualification(unittest.TestCase):
         q=self.queued(key='tamper-key-1')
         with closing(sqlite3.connect(self.g.path)) as c, c:c.execute("UPDATE jobs SET payload=? WHERE id=?",(json.dumps({'text':'changed'}),q['id']))
         self.assertEqual(self.g.run(P,q['id'])['state'],'FAILED')
+    def test_optional_toolchain_discovery_does_not_spawn(self):
+        from types import SimpleNamespace
+        from admin_gateway import TOOLCHAIN_DISCOVERY_ONLY
+        r=self.queued(kind='toolchain',payload={})
+        with patch('admin_gateway.shutil.which',side_effect=lambda name,**kw:'/usr/bin/'+name), patch('admin_gateway.subprocess.run',return_value=SimpleNamespace(returncode=0,stdout=b'version')) as run:
+            self.assertEqual(self.g.run(P,r['id'])['state'],'SUCCEEDED')
+            args=[Path(x.args[0][0]).name for x in run.call_args_list]
+            self.assertTrue(TOOLCHAIN_DISCOVERY_ONLY.isdisjoint(args))
+            for name in TOOLCHAIN_DISCOVERY_ONLY:
+                self.assertEqual(self.g.artifacts(P,r['id'])['result'][name]['status'],'DISCOVERED_NOT_QUALIFIED')
+    def test_toolchain_timeout_is_audited_and_not_retried(self):
+        r=self.queued(kind='toolchain',payload={})
+        with patch('admin_gateway.shutil.which',return_value='/usr/bin/git'),patch('admin_gateway.subprocess.run',side_effect=subprocess.TimeoutExpired('git',5)):
+            self.assertEqual(self.g.run(P,r['id'])['state'],'RECOVERY_PENDING')
+        self.assertIn('TOOLCHAIN_PROBE_TIMEOUT:git',[x['action'] for x in self.g.audit(P,r['id'])])
+        with self.assertRaises(ValueError):self.g.run(P,r['id'])
+        with self.assertRaises(ValueError):self.g.artifacts(P,r['id'])
     def test_toolchain_real(self):
         r=self.queued(kind='toolchain',payload={}); self.g.run(P,r['id'])
         result=self.g.artifacts(P,r['id'])['result']; self.assertEqual(result['git']['status'],'OK'); self.assertEqual(result['python3']['status'],'OK')

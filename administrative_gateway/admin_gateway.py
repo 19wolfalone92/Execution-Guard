@@ -18,6 +18,9 @@ PROJECTS = frozenset({'execution-guard-pro', 'execution-guard-lab', 'execution-g
 TOOLS = {'git': ['--version'], 'python3': ['--version'], 'node': ['--version'], 'java': ['-version'], 'gradle': ['--version'], 'cmake': ['--version'], 'ninja': ['--version'], 'adb': ['version'], 'sdkmanager': ['--version']}
 KINDS = frozenset({'sha256', 'toolchain', 'delay_probe'})
 LEAF_KINDS = frozenset({'sha256', 'delay_probe'})
+# These version commands may start a daemon, initialize a runtime or download
+# dependencies. Detection only until an authorized process-tree container exists.
+TOOLCHAIN_DISCOVERY_ONLY = frozenset({'gradle','adb','sdkmanager'})
 # Fixed leaf child: isolated interpreter, no user-supplied program, subprocess,
 # file path, or executable. Adapted from the owned-child pidfd/join invariant
 # in Lab CP73 unified.py (e4cad4f97ff344aa7912aea6c79a52e12a8cebf8).
@@ -183,12 +186,13 @@ class Gateway:
             c.execute('UPDATE jobs SET state=?,result=?,sha=?,lease=NULL WHERE id=?',(state,body,digest(body),job))
             self._audit(c,job,state)
             return self._row(c,project,job)
-    def _pending(self, project, job, lease):
+    def _pending(self, project, job, lease, reason=None):
         with self.tx() as c:
             r=self._row(c,project,job)
             if r['lease']==lease and r['state'] in ('RUNNING','CANCEL_REQUESTED'):
                 c.execute("UPDATE jobs SET state='RECOVERY_PENDING' WHERE id=?",(job,))
                 self._audit(c,job,'RECOVERY_PENDING_NO_RETRY')
+                if reason is not None: self._audit(c,job,reason)
             return self._row(c,project,job)
     def _run_leaf(self, project, job, r, payload):
         lease=r['lease']; proc=None; fd=None; killed=False
@@ -250,13 +254,16 @@ class Gateway:
                 if not executable:
                     result[name] = {'status':'NOT_FOUND'}
                     continue
+                if name in TOOLCHAIN_DISCOVERY_ONLY:
+                    result[name] = {'status':'DISCOVERED_NOT_QUALIFIED','version_verified':False}
+                    continue
                 try:
                     p = subprocess.run([executable,*args], cwd=self.directory, env={'PATH':os.defpath+':/usr/local/bin','LANG':'C','HOME':str(self.directory)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5, check=False)
                     result[name] = {'status':'OK' if p.returncode==0 else 'FAILED','exit_code':p.returncode,'version':p.stdout[:2048].decode(errors='replace')}
                 except subprocess.TimeoutExpired:
                     # subprocess.run waits for its direct child, not necessarily
                     # descendants. Do not mark the operation terminal or retry.
-                    return self._pending(project,job,r['lease'])
+                    return self._pending(project,job,r['lease'],'TOOLCHAIN_PROBE_TIMEOUT:'+name)
                 except OSError:
                     result[name] = {'status':'FAILED_TO_START'}
             return self.finish(project,job,r['lease'],result,True)
