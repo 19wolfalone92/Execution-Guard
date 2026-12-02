@@ -1,0 +1,122 @@
+name: Cloud Fabric bounded qualification
+on:
+  push:
+    branches: [feature/administrative-gateway-agw1-20261202]
+    paths: ['.github/workflows/cloud-fabric-qualification.yml']
+permissions: {}
+concurrency:
+  group: agw7-bounded-qualification
+  cancel-in-progress: false
+jobs:
+  admit:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '09c80b9ae53864c7b96998ff3f4d04082ae171bd' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      permit: ${{ steps.admission.outputs.permit }}
+    steps:
+      - id: admission
+        name: Bind fixed public task to exact source and bounded admission
+        env:
+          GH_READ: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, http.client, json, os, re
+          def require(x):
+              if not x: raise SystemExit("admission rejected")
+          e = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          repo = "19wolfalone92/Execution-Guard"
+          head = os.environ["GITHUB_SHA"]
+          branch = "refs/heads/feature/administrative-gateway-agw1-20261202"
+          parent = "09c80b9ae53864c7b96998ff3f4d04082ae171bd"
+          require(os.environ["GITHUB_EVENT_NAME"] == "push" and e["repository"]["id"] == 1471469300 and e["repository"]["private"] is False)
+          require(e["before"] == parent and e["after"] == head and e["ref"] == branch and os.environ["GITHUB_REF"] == branch)
+          require(os.environ["GITHUB_RUN_ATTEMPT"] == "1" and re.fullmatch("[0-9a-f]{40}", head))
+          c = http.client.HTTPSConnection("api.github.com", timeout=12)
+          c.request("GET", "/repos/"+repo+"/git/commits/"+head, headers={"Authorization":"Bearer "+os.environ["GH_READ"],"User-Agent":"eg-agw7-qualification","Accept":"application/vnd.github+json"})
+          response = c.getresponse()
+          require(response.status == 200)
+          meta = json.loads(response.read(262144))
+          c.close()
+          require(meta["sha"] == head and [p["sha"] for p in meta["parents"]] == [parent] and re.fullmatch("[0-9a-f]{40}",meta["tree"]["sha"]))
+          body = {"schema":"agw7-permit-v1","repo_id":1471469300,"project":"execution-guard-admin-gateway","head":head,"tree":meta["tree"]["sha"],"ref":branch,"run":int(os.environ["GITHUB_RUN_ID"]),"attempt":1,"operation":"fixed-arithmetic-v1","input":[6,7],"budget":{"runner":"ubuntu-latest","jobs":3,"minutes_per_job":3,"artifact_upload_bytes":0,"cache_bytes":0,"cloud_mutations":0}}
+          canonical = lambda obj: json.dumps(obj, sort_keys=True, separators=(",",":"))
+          permit = {"body":body,"fingerprint":hashlib.sha256(canonical(body).encode()).hexdigest()}
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f: f.write("permit="+canonical(permit)+"\n")
+          print("EG_AGW7_PERMIT "+canonical(permit))
+          PY
+  execute:
+    needs: admit
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    outputs:
+      result: ${{ steps.compute.outputs.result }}
+    steps:
+      - id: compute
+        name: Execute only the admitted fixed public operation
+        env:
+          PERMIT: ${{ needs.admit.outputs.permit }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib, shutil, subprocess, tempfile
+          canonical=lambda obj:json.dumps(obj,sort_keys=True,separators=(",",":"))
+          def require(x):
+              if not x: raise SystemExit("execution rejected")
+          p=json.loads(os.environ["PERMIT"]); b=p["body"]
+          require(hashlib.sha256(canonical(b).encode()).hexdigest()==p["fingerprint"])
+          require(b["schema"]=="agw7-permit-v1" and b["project"]=="execution-guard-admin-gateway" and b["repo_id"]==1471469300)
+          require(b["head"]==os.environ["GITHUB_SHA"] and b["ref"]==os.environ["GITHUB_REF"] and b["run"]==int(os.environ["GITHUB_RUN_ID"]) and b["attempt"]==int(os.environ["GITHUB_RUN_ATTEMPT"])==1)
+          require(b["operation"]=="fixed-arithmetic-v1" and b["input"]==[6,7] and b["budget"]=={"runner":"ubuntu-latest","jobs":3,"minutes_per_job":3,"artifact_upload_bytes":0,"cache_bytes":0,"cloud_mutations":0})
+          result_bytes=str(b["input"][0]*b["input"][1]).encode()
+          kotlin={"status":"NOT_AVAILABLE"}
+          if shutil.which("kotlinc") and shutil.which("java"):
+              with tempfile.TemporaryDirectory(prefix="agw7-") as tmp:
+                  src=pathlib.Path(tmp)/"Main.kt"
+                  src.write_text("fun main() { print(6 * 7) }\n",encoding="utf-8")
+                  try:
+                      build=subprocess.run(["kotlinc","-J-Xmx384m",str(src),"-include-runtime","-d",str(pathlib.Path(tmp)/"main.jar")],cwd=tmp,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
+                      if build.returncode==0:
+                          run=subprocess.run(["java","-Xmx64m","-jar",str(pathlib.Path(tmp)/"main.jar")],cwd=tmp,stdin=subprocess.DEVNULL,capture_output=True,timeout=10)
+                          kotlin={"status":"PASS" if run.returncode==0 and run.stdout==result_bytes else "FAIL","source_sha256":hashlib.sha256(src.read_bytes()).hexdigest(),"output_sha256":hashlib.sha256(run.stdout).hexdigest(),"build_exit":build.returncode,"run_exit":run.returncode}
+                      else: kotlin={"status":"FAIL","build_exit":build.returncode}
+                  except subprocess.TimeoutExpired: kotlin={"status":"TIMEOUT"}
+          result={"permit":p,"output_ascii":result_bytes.decode("ascii"),"output_sha256":hashlib.sha256(result_bytes).hexdigest(),"kotlin":kotlin}
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f: f.write("result="+canonical(result)+"\n")
+          print("EG_AGW7_EXECUTED "+canonical(result))
+          PY
+  verify:
+    needs: [admit, execute]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    steps:
+      - name: Independently verify result and upstream hosted job status
+        env:
+          PERMIT: ${{ needs.admit.outputs.permit }}
+          RESULT: ${{ needs.execute.outputs.result }}
+          GH_READ: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, http.client, json, os
+          def require(x):
+              if not x: raise SystemExit("verification rejected")
+          canonical=lambda obj:json.dumps(obj,sort_keys=True,separators=(",",":"))
+          p=json.loads(os.environ["PERMIT"]); r=json.loads(os.environ["RESULT"]); b=p["body"]
+          require(r["permit"]==p and hashlib.sha256(canonical(b).encode()).hexdigest()==p["fingerprint"])
+          require(b["head"]==os.environ["GITHUB_SHA"] and b["ref"]==os.environ["GITHUB_REF"] and b["run"]==int(os.environ["GITHUB_RUN_ID"]) and b["attempt"]==int(os.environ["GITHUB_RUN_ATTEMPT"])==1)
+          require(b["repo_id"]==1471469300 and b["project"]=="execution-guard-admin-gateway" and b["operation"]=="fixed-arithmetic-v1" and b["input"]==[6,7])
+          require(r["output_ascii"]=="42" and r["output_sha256"]==hashlib.sha256(b"42").hexdigest())
+          if r["kotlin"]["status"]=="PASS": require(r["kotlin"]["output_sha256"]==r["output_sha256"] and r["kotlin"]["build_exit"]==r["kotlin"]["run_exit"]==0)
+          c=http.client.HTTPSConnection("api.github.com",timeout=12)
+          c.request("GET","/repos/19wolfalone92/Execution-Guard/actions/runs/"+str(b["run"])+"/attempts/1/jobs",headers={"Authorization":"Bearer "+os.environ["GH_READ"],"User-Agent":"eg-agw7-qualification","Accept":"application/vnd.github+json"})
+          response=c.getresponse(); require(response.status==200)
+          data=json.loads(response.read(262144)); c.close()
+          jobs={j["name"]:j for j in data["jobs"]}
+          require(all(jobs[n]["run_id"]==b["run"] and jobs[n]["head_sha"]==b["head"] and jobs[n]["status"]=="completed" and jobs[n]["conclusion"]=="success" for n in ("admit","execute")))
+          receipt={"schema":"agw7-cloud-dag-receipt-v1","result":r,"verified_upstream_job_ids":[jobs[n]["id"] for n in ("admit","execute")],"scope":"public fixed workflow; no dispatch credential, no general sandbox, no artifact storage","verified":True}
+          print("EG_AGW7_RECEIPT "+canonical(receipt))
+          PY
