@@ -2,11 +2,13 @@
 // history tables stay authoritative for legacy reads. Protected writes require
 // the same writer-witness CAS and receipt as checkpoint commits.
 import {validateRecord} from './orchestrator.mjs';
-const marker='eg_project_record_v1';
+const marker='eg_project_record_v1',prefix='EG_PROJECT_RECORD_V1:';
+// Exact byte-prefix discriminator, not an ambiguous user JSON key.
 const scoped=x=>"("+x+".project GLOB 'eg-fenced-*' OR "+x+".project='execution-guard-admin-gateway')";
-const encoded=w=>"CASE WHEN json_valid("+w+".last_payload) THEN json_extract("+w+".last_payload,'$.kind')='"+marker+"' ELSE 0 END";
-const expected=w=>"json_extract("+w+".last_payload,'$.expected_project_revision')";
-const record=w=>"json_extract("+w+".last_payload,'$.record_json')";
+const body=w=>"substr("+w+".last_payload,"+(prefix.length+1)+")";
+const encoded=w=>"CASE WHEN substr("+w+".last_payload,1,"+prefix.length+")='"+prefix+"' AND json_valid("+body(w)+") THEN json_extract("+body(w)+",'$.kind')='"+marker+"' ELSE 0 END";
+const expected=w=>"json_extract("+body(w)+",'$.expected_project_revision')";
+const record=w=>"json_extract("+body(w)+",'$.record_json')";
 const grant=(n,previous)=>"EXISTS(SELECT 1 FROM eg_writer_lease w WHERE w.owner="+n+".owner AND w.project="+n+".project AND w.event='commit' AND w.revoked=1 AND "+encoded('w')+" AND "+expected('w')+"="+previous+" AND "+record('w')+"="+n+".value)";
 const hasRecord="EXISTS(SELECT 1 FROM eg_projects p WHERE p.owner=NEW.owner AND p.project=NEW.project)";
 const oldRevision=expected('NEW');
@@ -24,6 +26,8 @@ export const PROJECT_FENCE_DDL=Object.freeze([
  "CREATE TRIGGER IF NOT EXISTS eg_fenced_project_projection AFTER UPDATE ON eg_writer_lease WHEN NEW.event='commit' AND NEW.last_delivery IS NOT OLD.last_delivery AND "+scoped('NEW')+" AND "+encoded('NEW')+" BEGIN SELECT CASE WHEN NOT (("+oldRevision+"=0 AND NOT "+hasRecord+") OR ("+oldRevision+">0 AND EXISTS(SELECT 1 FROM eg_projects p WHERE p.owner=NEW.owner AND p.project=NEW.project AND p.revision="+oldRevision+"))) THEN RAISE(ABORT,'project_revision_conflict') END; INSERT INTO eg_projects(owner,project,revision,value,created_at,updated_at) SELECT NEW.owner,NEW.project,1,"+rowValue+","+stamp+","+stamp+" WHERE "+oldRevision+"=0; UPDATE eg_projects SET revision=revision+1,value="+rowValue+",updated_at="+stamp+" WHERE owner=NEW.owner AND project=NEW.project AND revision="+oldRevision+" AND "+oldRevision+">0; INSERT INTO eg_project_history(owner,project,revision,value,updated_at) SELECT owner,project,revision,value,updated_at FROM eg_projects WHERE owner=NEW.owner AND project=NEW.project AND revision="+oldRevision+"+1 AND value="+rowValue+"; SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM eg_project_history p WHERE p.owner=NEW.owner AND p.project=NEW.project AND p.revision="+oldRevision+"+1 AND p.value="+rowValue+") THEN RAISE(ABORT,'project_projection_conflict') END; END"
 ]);
 export function reservedProjectMutation(value){
+ if(typeof value!=='string')return false;
+ if(value.startsWith(prefix))return true;
  try{const x=JSON.parse(value);return x?.kind===marker;}catch{return false;}
 }
 export function encodeProjectMutation(a){
@@ -34,6 +38,6 @@ export function encodeProjectMutation(a){
  if(r.repository&&(r.repository.owner!=='19wolfalone92'||r.repository.repo!=='Execution-Guard'))return null;
  if(r.branch!==undefined&&r.branch!=='feature/administrative-gateway-agw1-20261202')return null;
  if(r.commit!==undefined&&r.commit!==a.expected_head)return null;
- const payload=JSON.stringify({kind:marker,expected_project_revision:a.expected_project_revision,record_json:value});
+ const payload=prefix+JSON.stringify({kind:marker,expected_project_revision:a.expected_project_revision,record_json:value});
  return Buffer.byteLength(payload)<=4096?payload:null;
 }

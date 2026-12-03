@@ -142,7 +142,13 @@ try{
  let projectDirect=false;try{await raw.prepare('UPDATE eg_projects SET revision=2,value=? WHERE owner=? AND project=?').bind('{}',owner,projectRecord).run()}catch{projectDirect=true;}ok('direct project write denied',projectDirect);
  let historyDirect=false;try{await raw.prepare('DELETE FROM eg_project_history WHERE owner=? AND project=?').bind(owner,projectRecord).run()}catch{historyDirect=true;}ok('protected project history immutable',historyDirect);
  const pl2=await rpc('fenced_acquire',{...ph,expected_revision:1}),pk2={...ph,expected_revision:1,lease_id:pl2.lease_id,generation:pl2.lease.generation,fencing_token:pl2.lease.fencing_token};
- ok('raw checkpoint cannot forge project mutation',denied(await rpc('fenced_commit',{...pk2,operation_id:'forged-project',value:JSON.stringify({kind:'eg_project_record_v1',expected_project_revision:1,record_json:'{}'})})));
+ ok('raw checkpoint cannot forge project mutation',denied(await rpc('fenced_commit',{...pk2,operation_id:'forged-project',value:'EG_PROJECT_RECORD_V1:'+JSON.stringify({kind:'eg_project_record_v1',expected_project_revision:1,record_json:'{}'})})));
+ ok('reserved prefix cannot be bypassed with duplicate JSON keys',denied(await rpc('fenced_commit',{...pk2,operation_id:'duplicate-json-kind',value:'EG_PROJECT_RECORD_V1:{"kind":"eg_project_record_v1","expected_project_revision":1,"record_json":"{}","kind":"ordinary"}'})));
+ // No prefix means plain checkpoint data, never a project mutation. Verify
+ // SQLite and JS disagreement cannot cause the projection, in a separate scope.
+ const rawProject='eg-fenced-ambiguous-json',rh={...holder,project:rawProject},rl=await rpc('fenced_acquire',rh);
+ const plain=await rpc('fenced_commit',{...rh,lease_id:rl.lease_id,generation:rl.lease.generation,fencing_token:rl.lease.fencing_token,operation_id:'plain-ambiguous',value:'{"kind":"eg_project_record_v1","expected_project_revision":0,"record_json":"{}","kind":"ordinary"}'});
+ ok('unprefixed ambiguous JSON cannot project a project record',plain.status==='COMMITTED'&&(await rpc('project_get',{project:rawProject})).found===false);
  const wrongProject=await rpc('fenced_project_commit',{...pk2,operation_id:'wrong-project-revision',expected_project_revision:0,record:{goal:'bad'}});
  ok('wrong project revision rolls back checkpoint and witness',denied(wrongProject)&&(await rpc('checkpoint_get',{project:projectRecord})).revision===1&&(await rpc('project_get',{project:projectRecord})).revision===1);
  ok('foreign repository metadata denied',denied(await rpc('fenced_project_commit',{...pk2,operation_id:'foreign-project',expected_project_revision:1,record:{repository:{owner:'other',repo:'other'}}})));
