@@ -11,6 +11,8 @@ const max=9007199254740991;
 const types=C.map(k=>"json_type(NEW.resources_json,'$."+k+"') IS NOT 'integer' OR json_extract(NEW.resources_json,'$."+k+"')<0 OR json_extract(NEW.resources_json,'$."+k+"')>1000000000000").join(' OR ');
 const schema="CREATE TABLE IF NOT EXISTS eg_cloud_usage(scope TEXT PRIMARY KEY,"+C.map(k=>k+" INTEGER NOT NULL DEFAULT 0 CHECK(typeof("+k+")='integer' AND "+k+">=0 AND "+k+"<="+max+")").join(',')+")";
 const hasReady="EXISTS(SELECT 1 FROM eg_cloud_usage WHERE scope='"+ready+"')";
+// Reject invalid pre-migration history rather than let SUM ignore missing fields.
+const invalidHistory="EXISTS(SELECT 1 FROM eg_cloud_attempt a WHERE CASE WHEN json_valid(a.resources_json) THEN ("+types.replaceAll('NEW.','a.')+") ELSE 1 END)";
 const scopeExpr=(kind,row)=>kind===0?"'system'":kind===1?row+".owner||'/'||"+row+".project":kind===2?"'daily:'||("+row+".deadline/"+day+"*"+day+")||':system'":"'daily:'||("+row+".deadline/"+day+"*"+day+")||':'||"+row+".owner||'/'||"+row+".project";
 const contribution=(k,kind,row)=>A.includes(k)?kind>=2?'0':"CASE WHEN "+row+".slot_released=0 THEN json_extract("+row+".resources_json,'$."+k+"') ELSE 0 END":"json_extract("+row+".resources_json,'$."+k+"')";
 const inc=C.map(k=>k+"=eg_cloud_usage."+k+"+excluded."+k).join(',');
@@ -37,7 +39,7 @@ export async function initializeCloudAccounting(db){
 // backup and exclusive writer may invoke this. One SQLite statement snapshots
 // the whole ledger and publishes the ready marker atomically. No auto retry.
 export async function migrateCloudAccounting(db){
- const s=reference.replace('WITH contributions AS (','WITH empty AS MATERIALIZED(SELECT NOT EXISTS(SELECT 1 FROM eg_cloud_usage LIMIT 1) AS allowed), contributions AS (')+
+ const s=reference.replace('WITH contributions AS (','WITH empty AS MATERIALIZED(SELECT NOT EXISTS(SELECT 1 FROM eg_cloud_usage LIMIT 1) AND NOT '+invalidHistory+' AS allowed), contributions AS (')+
  "INSERT INTO eg_cloud_usage(scope,"+columns+") SELECT scope,"+columns+" FROM totals CROSS JOIN empty WHERE allowed=1 UNION ALL SELECT '"+ready+"',"+zero+" FROM empty WHERE allowed=1 RETURNING scope";
  // Returning all scopes is bounded by the existing DB, not a public endpoint.
  // Only run this in the maintenance window. Use .run to avoid returning data.
@@ -46,7 +48,7 @@ export async function migrateCloudAccounting(db){
 }
 export async function verifyCloudAccounting(db){
  // Independent full-scan oracle. It is intentionally not called per admission.
- const s=reference+"SELECT CASE WHEN "+hasReady+" AND NOT EXISTS(SELECT scope,"+columns+" FROM totals EXCEPT SELECT scope,"+columns+" FROM eg_cloud_usage WHERE scope<>'"+ready+"') AND NOT EXISTS(SELECT scope,"+columns+" FROM eg_cloud_usage WHERE scope<>'"+ready+"' EXCEPT SELECT scope,"+columns+" FROM totals) THEN 1 ELSE 0 END AS ok";
+ const s=reference+"SELECT CASE WHEN "+hasReady+" AND NOT "+invalidHistory+" AND NOT EXISTS(SELECT scope,"+columns+" FROM totals EXCEPT SELECT scope,"+columns+" FROM eg_cloud_usage WHERE scope<>'"+ready+"') AND NOT EXISTS(SELECT scope,"+columns+" FROM eg_cloud_usage WHERE scope<>'"+ready+"' EXCEPT SELECT scope,"+columns+" FROM totals) THEN 1 ELSE 0 END AS ok";
  return (await sql(db,s).first())?.ok===1;
 }
 const json=(alias)=>"json_object("+C.map(k=>"'"+k+"',COALESCE("+alias+"."+k+",0)").join(',')+")";

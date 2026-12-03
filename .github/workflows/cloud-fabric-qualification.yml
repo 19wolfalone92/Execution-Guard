@@ -319,3 +319,33 @@ jobs:
           set -eu
           npx --no-install wrangler deploy --dry-run --outdir .agw9-build
           node qualification/agw9-workerd.mjs
+
+  migration-agw13:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '08fc943d910d7a3d6b9c8008477c9ee30469eb5d' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and migration integrity regression
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = '08fc943d910d7a3d6b9c8008477c9ee30469eb5d'
+          printf 'AGW13_MIGRATION_HEAD=%s\nAGW13_MIGRATION_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum cloud-usage-accounting.mjs test/cloud-dispatch-ledger.test.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Workerd after migration integrity guard
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs
