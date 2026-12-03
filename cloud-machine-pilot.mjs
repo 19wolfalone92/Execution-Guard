@@ -2,7 +2,7 @@
 // activation, no token obtained from ChatGPT, no arbitrary repository or operation.
 import {createPrivateKey, sign} from 'node:crypto';
 import {claimDispatchOnce, recordDispatchResponse, readCloudAttempt, reconcileCloudRun,
-  claimCloudExecutionOnce, correlationTitle, fixedOperationFingerprint} from './cloud-dispatch-ledger.mjs';
+  claimCloudExecutionOnce, correlationTitle, fixedOperationFingerprint, cloudDailyBindings, cloudDayStart} from './cloud-dispatch-ledger.mjs';
 const REPO='19wolfalone92/Execution-Guard', REPO_ID=1471469300, OWNER_ID='336868992';
 const REF='feature/administrative-gateway-agw1-20261202';
 const WORKFLOW='.github/workflows/cloud-machine-pilot.yml';
@@ -18,7 +18,7 @@ const exact=(x,keys)=>object(x)&&Object.keys(x).length===keys.length&&keys.every
 const validPolicy=p=>exact(p,['head','tree','workflow_id','actor_id','approved_until_ms','billing_verified_until_ms'])&&typeof p.head==='string'&&hex40.test(p.head)&&typeof p.tree==='string'&&hex40.test(p.tree)&&integer(p.workflow_id)&&typeof p.actor_id==='string'&&/^[1-9][0-9]{0,15}$/.test(p.actor_id)&&p.actor_id!==OWNER_ID&&integer(p.approved_until_ms)&&integer(p.billing_verified_until_ms);
 const validBody=b=>exact(b,['attempt_id','generation','fence','run_id'])&&typeof b.attempt_id==='string'&&uuid.test(b.attempt_id)&&integer(b.generation)&&typeof b.fence==='string'&&hex64.test(b.fence)&&integer(b.run_id);
 const validClock=(p,now)=>validPolicy(p)&&integer(now)&&p.approved_until_ms>now&&p.billing_verified_until_ms>now;
-const permitMatches=(a,p,now)=>a&&validClock(p,now)&&a.owner===OWNER_ID&&a.project===PROJECT&&a.permit?.repository_id===REPO_ID&&a.permit?.workflow_id===p.workflow_id&&a.permit?.ref===REF&&a.permit?.head===p.head&&a.permit?.tree===p.tree&&a.permit?.operation==='fixed-arithmetic-v1'&&a.permit?.operation_fingerprint===fixedOperationFingerprint&&a.deadline>now&&a.deadline<=Math.min(p.approved_until_ms,p.billing_verified_until_ms)&&a.resources?.cost_microusd===0&&a.resources?.artifact_bytes===0&&a.resources?.github_requests>=16&&a.resources?.wall_ms>=120000;
+const permitMatches=(a,p,now)=>a&&validClock(p,now)&&a.owner===OWNER_ID&&a.project===PROJECT&&a.permit?.repository_id===REPO_ID&&a.permit?.workflow_id===p.workflow_id&&a.permit?.ref===REF&&a.permit?.head===p.head&&a.permit?.tree===p.tree&&a.permit?.operation==='fixed-arithmetic-v1'&&a.permit?.operation_fingerprint===fixedOperationFingerprint&&a.deadline>now&&a.deadline<=Math.min(p.approved_until_ms,p.billing_verified_until_ms)&&a.resources?.cost_microusd===0&&a.resources?.artifact_bytes===0&&a.resources?.github_requests>=16&&a.resources?.wall_ms>=120000&&a.daily_start===cloudDayStart(now)&&a.resources?.d1_writes>=48&&a.resources?.d1_reads>=1024;
 export const pilotAudience=(b)=>'https://execution-guard.invalid/agw9/'+b.attempt_id+'/'+b.generation+'/'+b.fence;
 // Explicit manual redirects for pre-2026-12-22 workerd compatibility; every
 // consumer rejects all 3xx without following Location. No secrets
@@ -116,7 +116,7 @@ export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fe
   const latest=await readCloudAttempt(db,OWNER_ID,PROJECT,a.attempt_id);
   const sendTime=clock();
   if(!latest||latest.version!==a.version||latest.cancel_requested!==0||latest.quarantined!==0||!permitMatches(latest,policy,sendTime)||credential.expires_ms<=sendTime)return {status:'RECOVERY_PENDING'};
-  const grant=await db.prepare(`SELECT a.attempt_id FROM eg_cloud_attempt a JOIN eg_cloud_authorization g ON g.attempt_id=a.attempt_id AND g.fence=a.fence WHERE a.attempt_id=? AND a.version=? AND a.state='DISPATCH_UNCERTAIN' AND a.consumed=1 AND a.cancel_requested=0 AND a.quarantined=0 AND a.deadline>? AND g.revoked=0 AND g.deadline=a.deadline AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?) AND revision=json_extract(a.permit_json,'$.budget_revision') AND valid_until>=a.deadline)=2`).bind(a.attempt_id,a.version,sendTime,OWNER_ID+'/'+PROJECT).first();
+  const grant=await db.prepare(`SELECT a.attempt_id FROM eg_cloud_attempt a JOIN eg_cloud_authorization g ON g.attempt_id=a.attempt_id AND g.fence=a.fence WHERE a.attempt_id=? AND a.version=? AND a.state='DISPATCH_UNCERTAIN' AND a.consumed=1 AND a.cancel_requested=0 AND a.quarantined=0 AND a.deadline>? AND g.revoked=0 AND g.deadline=a.deadline AND json_type(a.resources_json,'$._eg_daily_start')='integer' AND json_extract(a.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(a.permit_json,'$.budget_revision') AND valid_until>=a.deadline)=4`).bind(a.attempt_id,a.version,sendTime,...cloudDailyBindings(OWNER_ID+'/'+PROJECT,sendTime)).first();
   if(!grant||clock()>=a.deadline)return {status:'RECOVERY_PENDING'};
   const r=await fetcher(API+'/actions/workflows/'+policy.workflow_id+'/dispatches',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({ref:REF,inputs:{attempt_id:a.attempt_id,generation:String(a.generation),fence:a.fence}})});
   let hint;if(r.status===200){try{const data=await boundedJSON(r,32768);if(integer(data.workflow_run_id))hint=data.workflow_run_id;}catch{/* unknown */}}

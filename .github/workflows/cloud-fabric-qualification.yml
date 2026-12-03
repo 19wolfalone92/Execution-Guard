@@ -219,3 +219,40 @@ jobs:
           set -eu
           npx --no-install wrangler deploy --dry-run --outdir .agw9-build
           node qualification/agw9-workerd.mjs
+
+  daily-agw12:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '86d3255379f8419906f940c6b01af87451fca0ac' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and full isolated regression
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = '86d3255379f8419906f940c6b01af87451fca0ac'
+          printf 'AGW12_DAILY_HEAD=%s\nAGW12_DAILY_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum cloud-dispatch-ledger.mjs cloud-machine-pilot.mjs test/cloud-dispatch-ledger.test.mjs test/cloud-machine-pilot.test.mjs qualification/agw9-workerd.mjs qualification/agw12-daily-resource.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          python3 -W error::ResourceWarning -m unittest discover -s administrative_gateway
+      - name: Compare exact no-op parent against daily governor in D1 emulator
+        run: |
+          set -eu
+          git show '86d3255379f8419906f940c6b01af87451fca0ac:cloud-dispatch-ledger.mjs' > qualification/.agw12-daily-baseline.mjs
+          node qualification/agw12-daily-resource.mjs
+      - name: Bundle and isolated workerd qualification
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs
