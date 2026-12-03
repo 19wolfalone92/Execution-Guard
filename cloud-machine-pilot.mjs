@@ -1,6 +1,7 @@
 // AGW9 candidate. Separate machine transport and runner admission; no production
 // activation, no token obtained from ChatGPT, no arbitrary repository or operation.
 import {createPrivateKey, sign} from 'node:crypto';
+import {USAGE_READY_SQL} from './cloud-usage-accounting.mjs';
 import {claimDispatchOnce, recordDispatchResponse, readCloudAttempt, reconcileCloudRun,
   claimCloudExecutionOnce, correlationTitle, fixedOperationFingerprint, cloudDailyBindings, cloudDayStart} from './cloud-dispatch-ledger.mjs';
 const REPO='19wolfalone92/Execution-Guard', REPO_ID=1471469300, OWNER_ID='336868992';
@@ -116,7 +117,7 @@ export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fe
   const latest=await readCloudAttempt(db,OWNER_ID,PROJECT,a.attempt_id);
   const sendTime=clock();
   if(!latest||latest.version!==a.version||latest.cancel_requested!==0||latest.quarantined!==0||!permitMatches(latest,policy,sendTime)||credential.expires_ms<=sendTime)return {status:'RECOVERY_PENDING'};
-  const grant=await db.prepare(`SELECT a.attempt_id FROM eg_cloud_attempt a JOIN eg_cloud_authorization g ON g.attempt_id=a.attempt_id AND g.fence=a.fence WHERE a.attempt_id=? AND a.version=? AND a.state='DISPATCH_UNCERTAIN' AND a.consumed=1 AND a.cancel_requested=0 AND a.quarantined=0 AND a.deadline>? AND g.revoked=0 AND g.deadline=a.deadline AND json_type(a.resources_json,'$._eg_daily_start')='integer' AND json_extract(a.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(a.permit_json,'$.budget_revision') AND valid_until>=a.deadline)=4`).bind(a.attempt_id,a.version,sendTime,...cloudDailyBindings(OWNER_ID+'/'+PROJECT,sendTime)).first();
+  const grant=await db.prepare(`SELECT a.attempt_id FROM eg_cloud_attempt a JOIN eg_cloud_authorization g ON g.attempt_id=a.attempt_id AND g.fence=a.fence WHERE a.attempt_id=? AND a.version=? AND a.state='DISPATCH_UNCERTAIN' AND a.consumed=1 AND a.cancel_requested=0 AND a.quarantined=0 AND a.deadline>? AND g.revoked=0 AND g.deadline=a.deadline AND ${USAGE_READY_SQL} AND json_type(a.resources_json,'$._eg_daily_start')='integer' AND json_extract(a.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(a.permit_json,'$.budget_revision') AND valid_until>=a.deadline)=4`).bind(a.attempt_id,a.version,sendTime,...cloudDailyBindings(OWNER_ID+'/'+PROJECT,sendTime)).first();
   if(!grant||clock()>=a.deadline)return {status:'RECOVERY_PENDING'};
   const r=await fetcher(API+'/actions/workflows/'+policy.workflow_id+'/dispatches',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({ref:REF,inputs:{attempt_id:a.attempt_id,generation:String(a.generation),fence:a.fence}})});
   let hint;if(r.status===200){try{const data=await boundedJSON(r,32768);if(integer(data.workflow_run_id))hint=data.workflow_run_id;}catch{/* unknown */}}

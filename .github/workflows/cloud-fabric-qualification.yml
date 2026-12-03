@@ -282,3 +282,40 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node qualification/agw13-fencing.mjs
           node qualification/agw13-scale.mjs
+
+  accounting-agw13:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '9dbea0832a665251185e442d1ab5d54702c83632' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and full regression after accounting change
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = '9dbea0832a665251185e442d1ab5d54702c83632'
+          printf 'AGW13_USAGE_HEAD=%s\nAGW13_USAGE_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum cloud-usage-accounting.mjs cloud-dispatch-ledger.mjs test/cloud-dispatch-ledger.test.mjs qualification/agw13-indexed-scale.mjs qualification/agw13-usage-resource.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          python3 -W error::ResourceWarning -m unittest discover -s administrative_gateway
+      - name: Indexed scaling and exact-parent lifecycle cost comparison
+        run: |
+          set -eu
+          git show '9dbea0832a665251185e442d1ab5d54702c83632:cloud-dispatch-ledger.mjs' > qualification/.agw13-usage-baseline.mjs
+          node qualification/agw13-indexed-scale.mjs
+          node qualification/agw13-usage-resource.mjs
+      - name: Bundle and workerd regression
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs

@@ -1,6 +1,7 @@
 // AGW8 candidate: internal D1 ledger only. Do not expose through MCP or invoke
 // from the legacy retry scheduler until machine authorization and hosted qualification.
 import { createHash } from 'node:crypto';
+import {initializeCloudAccounting,USAGE_READY_SQL,USAGE_TOTALS_SQL,USAGE_SCOPE_SQL} from './cloud-usage-accounting.mjs';
 const sha = x => createHash('sha256').update(x).digest('hex');
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const hex40 = /^[0-9a-f]{40}$/;
@@ -34,7 +35,7 @@ const schema = [
 // Do not drop a legacy index during initialization or change existing storage.
 ];
 const prep = (db,sql,args=[])=>db.prepare(sql).bind(...args);
-export async function initializeCloudLedger(db){for(const sql of schema) await prep(db,sql).run();}
+export async function initializeCloudLedger(db){for(const sql of schema) await prep(db,sql).run();return initializeCloudAccounting(db);}
 // Trusted operator configuration only; never inferred from eg:write or a client request.
 // A revision may tighten or extend a limit only after external billing reconciliation.
 export async function configureCloudBudget(db,scope,revision,validUntil,limits){
@@ -68,17 +69,7 @@ const view = row=>{
  return {...row,permit:JSON.parse(row.permit_json),resources,daily_start};
 };
 export async function readCloudAttempt(db,owner,project,id){return view(await prep(db,'SELECT * FROM eg_cloud_attempt WHERE owner=? AND project=? AND attempt_id=?',[owner,project,id]).first());}
-// One materialized aggregation, not a rescan of the entire ledger per resource
-// and scope. Active capacity is held across dates; consumptive daily maxima
-// are charged for the attempt's deadline UTC day. Original cumulative ceilings
-// remain in force. Legacy attempts are included conservatively, never rearmed.
-const aggregate=(project,daily,alias)=>'json_object('+RESOURCES.map(k=>{
- const cond=[project?'a.owner=q.owner AND a.project=q.project':'1',
-  active.includes(k)?'a.slot_released=0':daily?'a.deadline>=q.day_start AND a.deadline<q.day_end':'1'].join(' AND ');
- return "'"+k+"',COALESCE(SUM(CASE WHEN "+cond+" THEN json_extract(a.resources_json,'$."+k+"') ELSE 0 END),0)";
-}).join(',')+') AS '+alias;
-const totalExpressions=[aggregate(false,false,'system_all'),aggregate(true,false,'project_all'),aggregate(false,true,'system_day'),aggregate(true,true,'project_day')].join(',');
-const totalForScope="CASE WHEN b.scope='system' THEN t.system_all WHEN b.scope=q.project_scope THEN t.project_all WHEN b.scope=q.day_system THEN t.system_day ELSE t.project_day END";
+// Indexed transactional accounting replaces the unbounded history scan.
 // Admission and intent are a single SQLite statement/transaction. PREPARED,
 // AUTHORIZED and BUDGET_RESERVED are preconditions, not separately visible states.
 // Upstream must independently validate identity, authorization, HEAD/tree, and billing.
@@ -92,15 +83,15 @@ export async function commitCloudIntent(db,p,now){
  if(p.deadline_ms<=now||p.deadline_ms>=start+DAY_MS)throw Error('invalid_or_expired_permit');
  const scope=p.owner+'/'+p.project;
  const sql=`WITH q(owner,project,day_start,day_end,project_scope,day_system,day_project) AS (VALUES(?,?,?,?,?,?,?)),
- totals AS MATERIALIZED(SELECT ${totalExpressions} FROM eg_cloud_attempt a CROSS JOIN q)
+ totals AS MATERIALIZED(${USAGE_TOTALS_SQL})
  INSERT INTO eg_cloud_attempt(attempt_id,owner,project,logical_id,generation,authorization_revision,fence,permit_json,resources_json,deadline,state,version)
  SELECT ?,?,?,?,?,?,?,?,?,?,'DISPATCH_INTENT_COMMITTED',1
- WHERE EXISTS(SELECT 1 FROM eg_cloud_authorization g WHERE g.attempt_id=? AND g.owner=? AND g.project=? AND g.logical_id=? AND g.generation=? AND g.revision=? AND g.fence=? AND g.deadline=? AND g.revoked=0)
+ WHERE ${USAGE_READY_SQL} AND EXISTS(SELECT 1 FROM eg_cloud_authorization g WHERE g.attempt_id=? AND g.owner=? AND g.project=? AND g.logical_id=? AND g.generation=? AND g.revision=? AND g.fence=? AND g.deadline=? AND g.revoked=0)
  AND (SELECT COUNT(*) FROM eg_cloud_budget b CROSS JOIN q WHERE b.scope IN ('system',q.project_scope,q.day_system,q.day_project) AND b.revision=? AND b.valid_until>=?)=4
  AND NOT EXISTS(SELECT 1 FROM eg_cloud_attempt a WHERE a.owner=? AND a.project=? AND a.logical_id=? AND (a.generation>=? OR a.slot_released=0 OR a.authorization_revision>=?))
  AND ?=1+COALESCE((SELECT MAX(generation) FROM eg_cloud_attempt WHERE owner=? AND project=? AND logical_id=?),0)
  AND NOT EXISTS(SELECT 1 FROM eg_cloud_budget b CROSS JOIN json_each(?) req CROSS JOIN totals t CROSS JOIN q
- WHERE b.scope IN ('system',q.project_scope,q.day_system,q.day_project) AND (json_type(b.limits_json,'$.'||req.key) IS NOT 'integer' OR req.value+json_extract(${totalForScope},'$.'||req.key)>json_extract(b.limits_json,'$.'||req.key)))
+ WHERE b.scope IN ('system',q.project_scope,q.day_system,q.day_project) AND (json_type(b.limits_json,'$.'||req.key) IS NOT 'integer' OR req.value+json_extract(${USAGE_SCOPE_SQL},'$.'||req.key)>json_extract(b.limits_json,'$.'||req.key)))
  ON CONFLICT DO NOTHING RETURNING *`;
  const args=[p.owner,p.project,start,start+DAY_MS,scope,dailyScope('system',start),dailyScope(scope,start),p.attempt_id,p.owner,p.project,p.logical_id,p.generation,p.authorization_revision,fence,permit,canonical({...p.resources,_eg_daily_start:start}),p.deadline_ms,p.attempt_id,p.owner,p.project,p.logical_id,p.generation,p.authorization_revision,fence,p.deadline_ms,p.budget_revision,p.deadline_ms,p.owner,p.project,p.logical_id,p.generation,p.authorization_revision,p.generation,p.owner,p.project,p.logical_id,canonical(p.resources)];
  const row=await prep(db,sql,args).first(); if(row)return {outcome:'COMMITTED',attempt:view(row)};
@@ -112,7 +103,7 @@ export async function commitCloudIntent(db,p,now){
 // response is NOT permission to send; neither a readback nor lease grants a retry.
 export async function claimDispatchOnce(db,a,now){
  if(!a||!natural(now))return null;
- return view(await prep(db,`UPDATE eg_cloud_attempt SET state='DISPATCH_UNCERTAIN',delivery_state='UNKNOWN',consumed=1,version=version+1 WHERE attempt_id=? AND owner=? AND project=? AND fence=? AND version=? AND state='DISPATCH_INTENT_COMMITTED' AND consumed=0 AND deadline>? AND EXISTS(SELECT 1 FROM eg_cloud_authorization g WHERE g.attempt_id=eg_cloud_attempt.attempt_id AND g.fence=eg_cloud_attempt.fence AND g.revoked=0 AND g.deadline=eg_cloud_attempt.deadline) AND json_type(eg_cloud_attempt.resources_json,'$._eg_daily_start')='integer' AND json_extract(eg_cloud_attempt.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(eg_cloud_attempt.permit_json,'$.budget_revision') AND valid_until>=eg_cloud_attempt.deadline)=4 RETURNING *`,[a.attempt_id,a.owner,a.project,a.fence,a.version,now,...dailyBindings(a.owner+'/'+a.project,now)]).first());
+ return view(await prep(db,`UPDATE eg_cloud_attempt SET state='DISPATCH_UNCERTAIN',delivery_state='UNKNOWN',consumed=1,version=version+1 WHERE attempt_id=? AND owner=? AND project=? AND fence=? AND version=? AND state='DISPATCH_INTENT_COMMITTED' AND consumed=0 AND deadline>? AND EXISTS(SELECT 1 FROM eg_cloud_authorization g WHERE g.attempt_id=eg_cloud_attempt.attempt_id AND g.fence=eg_cloud_attempt.fence AND g.revoked=0 AND g.deadline=eg_cloud_attempt.deadline) AND ${USAGE_READY_SQL} AND json_type(eg_cloud_attempt.resources_json,'$._eg_daily_start')='integer' AND json_extract(eg_cloud_attempt.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(eg_cloud_attempt.permit_json,'$.budget_revision') AND valid_until>=eg_cloud_attempt.deadline)=4 RETURNING *`,[a.attempt_id,a.owner,a.project,a.fence,a.version,now,...dailyBindings(a.owner+'/'+a.project,now)]).first());
 }
 // Reconciliation is for an INTERNAL verifier's authoritative, fully paginated
 // GitHub observation (not arbitrary MCP inputs). This module does not perform GET.
@@ -164,7 +155,7 @@ export async function reconcileCloudRun(db,a,runs,{complete=false}={}){
 export async function claimCloudExecutionOnce(db,a,run,now){
  a=await authoritative(db,a);
  if(!a||!natural(now)||!matchRun(a,run)||run.status!=='in_progress'||run.id!==a.run_id||a.execution_claimed!==0||a.quarantined!==0||a.cancel_requested!==0||a.deadline<=now)return null;
- return view(await prep(db,`UPDATE eg_cloud_attempt SET state='RUNNING',execution_claimed=1,version=version+1 WHERE attempt_id=? AND owner=? AND project=? AND fence=? AND version=? AND run_id=? AND run_attempt=1 AND state IN ('DISPATCHED','RUNNING') AND consumed=1 AND execution_claimed=0 AND quarantined=0 AND cancel_requested=0 AND deadline>? AND EXISTS(SELECT 1 FROM eg_cloud_authorization g WHERE g.attempt_id=eg_cloud_attempt.attempt_id AND g.fence=eg_cloud_attempt.fence AND g.revoked=0 AND g.deadline=eg_cloud_attempt.deadline) AND json_type(eg_cloud_attempt.resources_json,'$._eg_daily_start')='integer' AND json_extract(eg_cloud_attempt.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(eg_cloud_attempt.permit_json,'$.budget_revision') AND valid_until>=eg_cloud_attempt.deadline)=4 RETURNING *`,[a.attempt_id,a.owner,a.project,a.fence,a.version,run.id,now,...dailyBindings(a.owner+'/'+a.project,now)]).first());
+ return view(await prep(db,`UPDATE eg_cloud_attempt SET state='RUNNING',execution_claimed=1,version=version+1 WHERE attempt_id=? AND owner=? AND project=? AND fence=? AND version=? AND run_id=? AND run_attempt=1 AND state IN ('DISPATCHED','RUNNING') AND consumed=1 AND execution_claimed=0 AND quarantined=0 AND cancel_requested=0 AND deadline>? AND EXISTS(SELECT 1 FROM eg_cloud_authorization g WHERE g.attempt_id=eg_cloud_attempt.attempt_id AND g.fence=eg_cloud_attempt.fence AND g.revoked=0 AND g.deadline=eg_cloud_attempt.deadline) AND ${USAGE_READY_SQL} AND json_type(eg_cloud_attempt.resources_json,'$._eg_daily_start')='integer' AND json_extract(eg_cloud_attempt.resources_json,'$._eg_daily_start')=? AND (SELECT COUNT(*) FROM eg_cloud_budget WHERE scope IN ('system',?,?,?) AND revision=json_extract(eg_cloud_attempt.permit_json,'$.budget_revision') AND valid_until>=eg_cloud_attempt.deadline)=4 RETURNING *`,[a.attempt_id,a.owner,a.project,a.fence,a.version,run.id,now,...dailyBindings(a.owner+'/'+a.project,now)]).first());
 }
 // Cancellation is an intent, not confirmation; no GitHub cancellation request here.
 export async function requestCloudCancellation(db,a){if(!a)return null;return cas(db,a,['DISPATCH_INTENT_COMMITTED','DISPATCHED','RUNNING','RECOVERY_PENDING','DISPATCH_UNCERTAIN'],'CANCEL_REQUESTED',',cancel_requested=1');}
