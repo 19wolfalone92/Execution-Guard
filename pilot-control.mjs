@@ -1,6 +1,7 @@
 // AGW14 one fixed pre-authorized pilot. No generic commands; no automatic
 // schema changes, grant creation, credential minting outside dispatch, or
 // production scheduler activation. Existing preview has no platform Cron.
+import {createHash} from 'node:crypto';
 import * as L from './cloud-dispatch-ledger.mjs';
 import {dispatchPilotOnce,observePilotRun,validPilotControlPermit} from './cloud-machine-pilot.mjs';
 import {previewStorageReady} from './security.mjs';
@@ -8,7 +9,7 @@ import {fencedCall} from './fenced-checkpoint.mjs';
 const owner='336868992',project='execution-guard-admin-gateway';
 const prep=(db,sql,args=[])=>db.prepare(sql).bind(...args);
 export async function initializePilotControl(db){
- await prep(db,"CREATE TABLE IF NOT EXISTS eg_pilot_tick(attempt_id TEXT PRIMARY KEY, ticks INTEGER NOT NULL DEFAULT 0,next_poll INTEGER NOT NULL DEFAULT 0)").run();
+ await prep(db,"CREATE TABLE IF NOT EXISTS eg_pilot_tick(attempt_id TEXT PRIMARY KEY, ticks INTEGER NOT NULL DEFAULT 0,next_poll INTEGER NOT NULL DEFAULT 0,protective_ticks INTEGER NOT NULL DEFAULT 0)").run();
 }
 export async function pilotControlConfig(env){
  if(env?.EG_ENVIRONMENT!=='preview'||env.EG_AGW14_CONTROL_ENABLED!=='true'||env.EG_AGW9_ADMISSION_ENABLED!=='true'||env.EG_OWNER_GITHUB_ID!==owner||!await previewStorageReady(env))return null;
@@ -31,19 +32,36 @@ export async function pilotSubmit(c,now=Date.now()){
  return {outcome:r.outcome,...view(r.attempt)};
 }
 const resultProject=a=>'eg-fenced-pilot-'+a.attempt_id;
-async function deliver(c,a,now){
- if(!a?.slot_released||!['SUCCEEDED','FAILED','CANCELLED'].includes(a.state)||!a.receipt_sha256)return view(a);
+const digest=s=>createHash('sha256').update(s).digest('hex');
+function verifiedValue(a){
+ if(!a?.slot_released||!['SUCCEEDED','FAILED','CANCELLED'].includes(a.state)||typeof a.receipt_json!=='string'||digest(a.receipt_json)!==a.receipt_sha256)return null;
+ try{
+  const r=JSON.parse(a.receipt_json);
+  if(a.terminal_scope==='ledger_unclaimed_no_send'){
+   if(a.state!=='CANCELLED'||a.consumed||r.attempt_id!==a.attempt_id||r.fence!==a.fence||r.generation!==a.generation||r.conclusion!=='cancelled')return null;
+  }else if(a.terminal_scope!=='independent_containment'||r.verification_scope!=='independent_containment'||r.physical_termination!==true||r.run?.id!==a.run_id||({success:'SUCCEEDED',failure:'FAILED',cancelled:'CANCELLED'})[r.conclusion]!==a.state)return null;
+ }catch{return null;}
+ return JSON.stringify({attempt_id:a.attempt_id,head:a.permit.head,run_id:a.run_id,state:a.state,receipt_sha256:a.receipt_sha256,terminal_scope:a.terminal_scope});
+}
+async function checkDelivery(c,a,value){
  const project=resultProject(a);
- const value=JSON.stringify({attempt_id:a.attempt_id,head:a.permit.head,run_id:a.run_id,state:a.state,receipt_sha256:a.receipt_sha256,terminal_scope:a.terminal_scope});
  const saved=await prep(c.db,'SELECT revision,value FROM eg_checkpoints WHERE owner=? AND project=?',[owner,project]).first();
- if(saved)return {...view(a),delivery:saved.revision===1&&saved.value===value?'DELIVERED':'RECONCILE_REQUIRED',checkpoint:project};
+ if(!saved)return 'PENDING';
+ const receipt=await prep(c.db,'SELECT revision,payload,digest FROM eg_writer_receipt WHERE owner=? AND project=? AND delivery=?',[owner,project,a.attempt_id]).first();
+ return saved.revision===1&&saved.value===value&&receipt?.revision===1&&receipt.payload===value&&receipt.digest===digest(value)?'DELIVERED':'RECONCILE_REQUIRED';
+}
+async function deliver(c,a,now){
+ if(!a?.slot_released)return view(a);
+ const value=verifiedValue(a);if(!value)return {...view(a),delivery:'RECONCILE_REQUIRED'};
+ const project=resultProject(a),existing=await checkDelivery(c,a,value);
+ if(existing!=='PENDING')return {...view(a),delivery:existing,checkpoint:project};
  const holder={project,executor:'pilot-scheduler',task:a.attempt_id,expected_head:a.permit.head,expected_revision:0};
  const lease=await fencedCall(c.db,owner,'fenced_acquire',holder,a.permit.head,now);
  if(lease.status!=='ACQUIRED')return {...view(a),delivery:'PENDING'};
  const r=await fencedCall(c.db,owner,'fenced_commit',{...holder,lease_id:lease.lease_id,generation:lease.lease.generation,fencing_token:lease.lease.fencing_token,operation_id:a.attempt_id,value},a.permit.head,now);
- return {...view(a),delivery:['COMMITTED','DEDUPLICATED'].includes(r.status)?'DELIVERED':'PENDING',checkpoint:project};
+ return {...view(a),delivery:['COMMITTED','DEDUPLICATED'].includes(r.status)?await checkDelivery(c,a,value):'PENDING',checkpoint:project};
 }
-export async function pilotStatus(c){const a=await read(c);if(!a?.slot_released)return view(a);const r=await prep(c.db,'SELECT revision,value FROM eg_checkpoints WHERE owner=? AND project=?',[owner,resultProject(a)]).first();return {...view(a),delivery:r?.revision===1?'CHECKPOINT_PRESENT':'PENDING'};}
+export async function pilotStatus(c){const a=await read(c);if(!a?.slot_released)return view(a);const value=verifiedValue(a);return {...view(a),delivery:value?await checkDelivery(c,a,value):'RECONCILE_REQUIRED'};}
 export async function pilotCancel(c){
  let a=await read(c);if(!a)return view(a);
  if(!['CANCELLED','SUCCEEDED','FAILED','CANCEL_REQUESTED','TERMINATION_PENDING','TERMINATION_CONFIRMED','VERIFYING'].includes(a.state))a=await L.requestCloudCancellation(c.db,a)??await read(c);
@@ -65,8 +83,10 @@ export async function pilotTick(c,{clock=Date.now,fetcher,verifier}={}){
  const now=clock();
  if(!a.consumed&&!validPilotControlPermit(c.permit,c.policy,now))return {status:'DENIED'};
  // Bounded durable claim before any network call. Lost response consumes the
- // poll; no retry of dispatch. Max four ticks, no more than one per 15 sec.
- const claim=await prep(c.db,"INSERT INTO eg_pilot_tick(attempt_id,ticks,next_poll) VALUES(?,1,?) ON CONFLICT(attempt_id) DO UPDATE SET ticks=ticks+1,next_poll=excluded.next_poll WHERE ticks<4 AND next_poll<=? RETURNING ticks",[a.attempt_id,now+15000,now]).first();
+ // poll; no retry of dispatch. Four normal ticks plus two reserved protective
+ // observations for consumed attempts; minimum 15 sec spacing. This is a
+ // bounded operation allowance, NOT a measurement of provider quota remaining.
+ const claim=await prep(c.db,"INSERT INTO eg_pilot_tick(attempt_id,ticks,next_poll) VALUES(?,1,?) ON CONFLICT(attempt_id) DO UPDATE SET ticks=CASE WHEN ticks<4 THEN ticks+1 ELSE ticks END,protective_ticks=CASE WHEN ticks>=4 THEN protective_ticks+1 ELSE protective_ticks END,next_poll=excluded.next_poll WHERE next_poll<=? AND (ticks<4 OR (protective_ticks<2 AND ?=1)) RETURNING ticks,protective_ticks",[a.attempt_id,now+15000,now,a.consumed?1:0]).first();
  if(!claim)return {...view(a),scheduler:'POLL_LIMIT_OR_NOT_DUE'};
  if(!a.consumed&&a.state==='DISPATCH_INTENT_COMMITTED')return dispatchPilotOnce(c.db,a,c.policy,c.app,{clock,...(fetcher?{fetcher}:{})});
  if(!a.consumed)return view(a);

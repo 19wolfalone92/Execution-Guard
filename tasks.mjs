@@ -59,11 +59,12 @@ async function execute(db,row){
   }
   throw Error("unknown_kind");
 }
-export async function runNextTask(db,owner,now=Date.now()){
+export async function runNextTask(db,owner,now=Date.now(),protectPreview=false){
+  const guard=protectPreview?" AND project NOT GLOB 'eg-fenced-*' AND project<>'execution-guard-admin-gateway'":"";
   if(!await exists(db))return {claimed:false};
-  await db.prepare("UPDATE eg_tasks SET state='failed',lease_id=NULL,lease_until=NULL,error_code='lease_attempts_exhausted',updated_at=? WHERE owner=? AND state='running' AND lease_until<=? AND attempts>=?").bind(now,owner,now,MAX_ATTEMPTS).run();
+  await db.prepare("UPDATE eg_tasks SET state='failed',lease_id=NULL,lease_until=NULL,error_code='lease_attempts_exhausted',updated_at=? WHERE owner=? AND state='running' AND lease_until<=? AND attempts>=?"+guard).bind(now,owner,now,MAX_ATTEMPTS).run();
   const lease=crypto.randomUUID();
-  const row=await db.prepare("UPDATE eg_tasks SET state='running',attempts=attempts+1,lease_id=?,lease_until=?,updated_at=?,error_code=NULL WHERE id=(SELECT id FROM eg_tasks WHERE owner=? AND attempts<? AND ((state='queued' AND available_at<=?) OR (state='running' AND lease_until<=?)) ORDER BY created_at,id LIMIT 1) RETURNING id,kind,payload,attempts").bind(lease,now+leaseMs,now,owner,MAX_ATTEMPTS,now,now).first();
+  const row=await db.prepare("UPDATE eg_tasks SET state='running',attempts=attempts+1,lease_id=?,lease_until=?,updated_at=?,error_code=NULL WHERE id=(SELECT id FROM eg_tasks WHERE owner=? AND attempts<? AND ((state='queued' AND available_at<=?) OR (state='running' AND lease_until<=?))"+guard+" ORDER BY created_at,id LIMIT 1) RETURNING id,kind,payload,attempts").bind(lease,now+leaseMs,now,owner,MAX_ATTEMPTS,now,now).first();
   if(!row)return {claimed:false};
   let result,state,error=null,available=now;
   try{
@@ -74,7 +75,7 @@ export async function runNextTask(db,owner,now=Date.now()){
   const update=await db.prepare("UPDATE eg_tasks SET state=?,result=?,error_code=?,available_at=?,lease_id=NULL,lease_until=NULL,updated_at=? WHERE owner=? AND id=? AND lease_id=? AND state='running'").bind(state,result?JSON.stringify(result):null,error,available,Date.now(),owner,row.id,lease).run();
   return {claimed:true,task_id:row.id,committed:update.meta.changes===1};
 }
-export async function runBatch(db,owner,limit=4,fetcher=fetch){
-  for(let i=0;i<Math.min(limit,4);i++){const r=await runNextTask(db,owner);if(!r.claimed)break;}
-  await runWorkflowBatch(db,owner,limit,fetcher);
+export async function runBatch(db,owner,limit=4,fetcher=fetch,protectPreview=false){
+  for(let i=0;i<Math.min(limit,4);i++){const r=await runNextTask(db,owner,Date.now(),protectPreview);if(!r.claimed)break;}
+  await runWorkflowBatch(db,owner,limit,fetcher,Date.now(),protectPreview);
 }

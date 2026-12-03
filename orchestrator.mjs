@@ -508,19 +508,20 @@ async function refreshWorkflowState(db, owner, project, workflowId) {
   await db.prepare("UPDATE eg_workflows SET state=?,updated_at=?,finished_at=?,error_code=? WHERE owner=? AND project=? AND id=? AND state NOT IN ('PAUSED','CANCELLED')").bind(state,nowIso(),finishedAt,errorCode,owner,project,workflowId).run();
 }
 
-export async function runWorkflowBatch(db, owner, limit=4, fetcher=fetch, now=Date.now()) {
+export async function runWorkflowBatch(db, owner, limit=4, fetcher=fetch, now=Date.now(),protectPreview=false) {
+  const guard=protectPreview?" AND project NOT GLOB 'eg-fenced-*' AND project<>'execution-guard-admin-gateway'":"";
   await ensureSchema(db);
-  await db.prepare("UPDATE eg_workflow_steps SET state=CASE WHEN EXISTS(SELECT 1 FROM eg_workflows w WHERE w.id=eg_workflow_steps.workflow_id AND w.state='CANCELLED') THEN 'CANCELLED' WHEN attempts>=max_attempts THEN 'FAILED' WHEN EXISTS(SELECT 1 FROM eg_workflows w WHERE w.id=eg_workflow_steps.workflow_id AND w.state='PAUSED') THEN 'PAUSED' ELSE 'RETRYING' END,lease_id=NULL,lease_until=NULL,error_code='lease_expired',available_at=?,updated_at=? WHERE owner=? AND state IN ('RUNNING','VERIFYING') AND lease_until<=?")
+  await db.prepare("UPDATE eg_workflow_steps SET state=CASE WHEN EXISTS(SELECT 1 FROM eg_workflows w WHERE w.id=eg_workflow_steps.workflow_id AND w.state='CANCELLED') THEN 'CANCELLED' WHEN attempts>=max_attempts THEN 'FAILED' WHEN EXISTS(SELECT 1 FROM eg_workflows w WHERE w.id=eg_workflow_steps.workflow_id AND w.state='PAUSED') THEN 'PAUSED' ELSE 'RETRYING' END,lease_id=NULL,lease_until=NULL,error_code='lease_expired',available_at=?,updated_at=? WHERE owner=? AND state IN ('RUNNING','VERIFYING') AND lease_until<=?"+guard)
     .bind(now,nowIso(),owner,now).run();
   // Reconcile terminal child states even when there is no claimable step:
   // a Worker can stop after the last child is persisted, before parent refresh.
   const stamp=nowIso();
-  await db.prepare("UPDATE eg_workflows SET state='FAILED',error_code='step_failed',updated_at=?,finished_at=? WHERE owner=? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED') AND EXISTS(SELECT 1 FROM eg_workflow_steps s WHERE s.workflow_id=eg_workflows.id AND s.state='FAILED')").bind(stamp,stamp,owner).run();
-  const completed=await db.prepare("SELECT id,project FROM eg_workflows WHERE owner=? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED') AND EXISTS(SELECT 1 FROM eg_workflow_steps s WHERE s.workflow_id=eg_workflows.id) AND NOT EXISTS(SELECT 1 FROM eg_workflow_steps s WHERE s.workflow_id=eg_workflows.id AND (s.state<>'SUCCEEDED' OR COALESCE(CASE WHEN json_valid(s.evidence) THEN json_extract(s.evidence,'$.verified') END,0)<>1)) LIMIT 4").bind(owner).all();
+  await db.prepare("UPDATE eg_workflows SET state='FAILED',error_code='step_failed',updated_at=?,finished_at=? WHERE owner=? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED') AND EXISTS(SELECT 1 FROM eg_workflow_steps s WHERE s.workflow_id=eg_workflows.id AND s.state='FAILED')"+guard).bind(stamp,stamp,owner).run();
+  const completed=await db.prepare("SELECT id,project FROM eg_workflows WHERE owner=? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED') AND EXISTS(SELECT 1 FROM eg_workflow_steps s WHERE s.workflow_id=eg_workflows.id) AND NOT EXISTS(SELECT 1 FROM eg_workflow_steps s WHERE s.workflow_id=eg_workflows.id AND (s.state<>'SUCCEEDED' OR COALESCE(CASE WHEN json_valid(s.evidence) THEN json_extract(s.evidence,'$.verified') END,0)<>1))"+guard+" LIMIT 4").bind(owner).all();
   for(const w of completed.results||[])await refreshWorkflowState(db,owner,w.project,w.id);
   let executed=0;
   for(let count=0;count<Math.min(limit,8);count++){
-    const workflows=await db.prepare("SELECT id,project,name,definition_hash FROM eg_workflows WHERE owner=? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED') ORDER BY created_at LIMIT 50").bind(owner).all();
+    const workflows=await db.prepare("SELECT id,project,name,definition_hash FROM eg_workflows WHERE owner=? AND state IN ('QUEUED','RUNNING','RETRYING','BLOCKED')"+guard+" ORDER BY created_at LIMIT 50").bind(owner).all();
     let candidate=null;
     for(const workflow of workflows.results||[]){
       const steps=await loadSteps(db,owner,workflow.project,workflow.id);

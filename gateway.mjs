@@ -218,7 +218,7 @@ export default {...gateway,async fetch(request,env,ctx){
     const api=getOAuthApi(previewOptions,env);
     await provisionRegisteredClient(env,api);
     await provisionBrowserClient(env,api);
-    await runBatch(env.DB,env.EG_OWNER_GITHUB_ID,4,githubReadFetcher(env));
+    await runBatch(env.DB,env.EG_OWNER_GITHUB_ID,4,githubReadFetcher(env),true);
     return Response.json({status:"tick_completed",environment:"preview"},{headers:{"Cache-Control":"no-store"}});
   }
   if(url.pathname==="/oauth/client-info"){

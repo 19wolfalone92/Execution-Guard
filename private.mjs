@@ -163,7 +163,7 @@ export async function privateFetch(request,env,ctx) {
       const row=await env.DB.prepare("SELECT value FROM eg_checkpoints WHERE owner=? AND project=?").bind(ctx.props.userId,key).first();
       const proof=row?JSON.parse(row.value):null;
       if(!proof||proof.proof_project!==key||proof.project!==key.slice(0,-2)||proof.sha!==env.EG_RELEASE_SHA||proof.state!=="QUEUED"||proof.owner_verified!==true||!/^([a-f0-9-]{36})$/.test(proof.workflow_id||"")||!/^([a-f0-9-]{36})$/.test(proof.control_id||""))return rpcError(-32602,"No queued qualification session");
-      const result=await runWorkflowBatch(env.DB,ctx.props.userId,1,githubReadFetcher(env));
+      const result=await runWorkflowBatch(env.DB,ctx.props.userId,1,githubReadFetcher(env),Date.now(),true);
       return reply({environment:"preview",executed:result.executed});
     }catch{return rpcError(-32603,"Qualification tick failed");}
   }

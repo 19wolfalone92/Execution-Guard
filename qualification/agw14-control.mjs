@@ -29,7 +29,9 @@ const dispatch=(d,a,f,creds=app,pol=policy)=>P.dispatchPilotOnce(d,a,pol,creds,{
 const reload=(d,a)=>L.readCloudAttempt(d,a.owner,a.project,a.attempt_id);
 
 import {createHash} from 'node:crypto';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,cpSync} from 'node:fs';
+import {taskSubmit,taskStatus,runBatch} from '../tasks.mjs';
+import {projectCreate,workflowCreate,workflowStart,workflowStatus} from '../orchestrator.mjs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Miniflare,createFetchMock} from 'miniflare';
@@ -39,7 +41,7 @@ import {initializePilotControl,pilotControlConfig,pilotTick} from '../pilot-cont
 import {PREVIEW_HOST} from '../security.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const dir=mkdtempSync(join(tmpdir(),'agw14-'));
-const opts=()=>{const mock=createFetchMock();mock.disableNetConnect();return {modules:true,script:"export default {fetch(){return new Response('fixture')}}",compatibilityDate:'2026-08-06',d1Databases:['DB'],d1Persist:join(dir,'d1'),kvNamespaces:['OAUTH_KV'],kvPersist:join(dir,'kv'),fetchMock:mock}};
+const opts=(root=dir)=>{const mock=createFetchMock();mock.disableNetConnect();return {modules:true,script:"export default {fetch(){return new Response('fixture')}}",compatibilityDate:'2026-08-06',d1Databases:['DB'],d1Persist:join(root,'d1'),kvNamespaces:['OAUTH_KV'],kvPersist:join(root,'kv'),fetchMock:mock}};
 let mf=new Miniflare(opts()),pass=0,raw,db,kv,env,stage=null;
 const counts={};
 function metric(r){if(!stage)return;const m=r.meta;assert.ok(m&&Number.isFinite(m.rows_read)&&Number.isFinite(m.rows_written));const v=counts[stage]??={queries:0,reads:0,writes:0,sql_ms:0};v.queries++;v.reads+=m.rows_read;v.writes+=m.rows_written;v.sql_ms+=Number(m.duration??0);}
@@ -128,5 +130,57 @@ try{
  const lifecycle=Object.entries(counts).filter(([k])=>k.startsWith('pilot_')||k==='runner_admission').reduce((x,[,v])=>({reads:x.reads+v.reads,writes:x.writes+v.writes,queries:x.queries+v.queries}),{reads:0,writes:0,queries:0});
  ok('measured integrated fixture within provisional reservation',lifecycle.reads<=resource.d1_reads&&lifecycle.writes<=resource.d1_writes);
  console.log('AGW14_METRICS='+JSON.stringify({counts,lifecycle,external_fixture_calls:fetch.requests.length+ff.requests.length,scope:'MCP handler with injected authenticated contexts; actual workerd D1; fixture GitHub and physical proof; not hosted'}));
+
+ stage='corruption_guard';
+ const finished=await L.readCloudAttempt(db,owner,project,permit.attempt_id);
+ await raw.prepare('UPDATE eg_cloud_attempt SET receipt_json=? WHERE attempt_id=?').bind('{}',permit.attempt_id).run();
+ ok('corrupted terminal receipt not delivered',(await rpc('pilot_status')).delivery==='RECONCILE_REQUIRED'&&(await pilotTick(c,{clock:()=>now+35000})).delivery==='RECONCILE_REQUIRED');
+ await raw.prepare('UPDATE eg_cloud_attempt SET receipt_json=? WHERE attempt_id=?').bind(finished.receipt_json,permit.attempt_id).run();
+ ok('restored receipt matches checkpoint',(await rpc('pilot_status')).delivery==='DELIVERED');
+ stage='cancel_unclaimed';
+ const p2={...permit,logical_id:randomUUID(),attempt_id:randomUUID()};
+ env={...env,EG_AGW14_PERMIT_JSON:JSON.stringify(p2)};
+ await L.registerCloudAuthorization(db,p2,now);
+ ok('second exact permit queued',(await rpc('pilot_submit')).outcome==='COMMITTED');
+ const cancelled=await rpc('pilot_cancel');ok('unclaimed cancellation releases no-send slot',cancelled.status==='CANCELLED'&&cancelled.slot_released);
+ const c2=await pilotControlConfig(env);
+ ok('unclaimed cancellation delivered without network',(await pilotTick(c2,{clock:()=>now+36000,fetcher:async()=>assert.fail('cancelled unclaimed must not dispatch')})).delivery==='DELIVERED');
+ stage='uncertain_recovery';
+ const p3={...permit,logical_id:randomUUID(),attempt_id:randomUUID()};
+ env={...env,EG_AGW14_PERMIT_JSON:JSON.stringify(p3)};await L.registerCloudAuthorization(db,p3,now);ok('third exact permit queued',(await rpc('pilot_submit')).outcome==='COMMITTED');
+ const c3=await pilotControlConfig(env),a3=await L.readCloudAttempt(db,owner,project,p3.attempt_id);
+ const lost=fixtureFetch(a3,{failAt:api+'/actions/workflows/999/dispatches'});let d3=await pilotTick(c3,{clock:()=>now+1000,fetcher:lost.f});
+ ok('lost POST response remains uncertain',d3.status==='RECOVERY_PENDING');
+ ok('consumed cancel retains physical slot',(await rpc('pilot_cancel')).status==='CANCEL_REQUESTED');
+ const empty=fixtureFetch(a3,{rows:[],listCount:0});
+ for(let i=1;i<=5;i++)await pilotTick(c3,{clock:()=>now+1000+16000*i,fetcher:empty.f});
+ const ticks=await raw.prepare('SELECT ticks,protective_ticks FROM eg_pilot_tick WHERE attempt_id=?').bind(p3.attempt_id).first();
+ ok('separate reserved protective ticks used after ordinary allowance',ticks.ticks===4&&ticks.protective_ticks===2);
+ const blocked=await pilotTick(c3,{clock:()=>now+100000,fetcher:async()=>assert.fail('exhausted allowance')});
+ ok('exhausted total poll allowance remains fail closed',blocked.scheduler==='POLL_LIMIT_OR_NOT_DUE'&&!blocked.slot_released&&lost.requests.filter(x=>x[0].endsWith('/dispatches')&&x[1]==='POST').length===1);
+ stage=null;
+ // Old protected rows could already exist before deploying this candidate.
+ const legacy='eg-fenced-legacy-fixture',normal='ordinary-legacy-fixture';
+ const makeTask=async p=>taskSubmit(raw,owner,{project:p,idempotency_key:'fixture-legacy-'+p,kind:'sha256_verify',payload:{text:'42',expected_sha256:hash('42')}});
+ const pt=await makeTask(legacy),nt=await makeTask(normal);
+ await projectCreate(raw,owner,{project:legacy,record:{goal:'old protected row'}});
+ const w=await workflowCreate(raw,owner,{project:legacy,name:'legacy fixture',idempotency_key:'fixture-workflow-legacy',steps:[{key:'health',operation:'health_probe'}]});
+ await workflowStart(raw,owner,{project:legacy,workflow_id:w.workflow_id});
+ await runBatch(raw,owner,4,async()=>assert.fail('no external calls'),true);
+ const ps=await taskStatus(raw,owner,{project:legacy,task_id:pt.task_id}),ns=await taskStatus(raw,owner,{project:normal,task_id:nt.task_id}),ws=await workflowStatus(raw,owner,{project:legacy,workflow_id:w.workflow_id});
+ ok('legacy scheduler cannot mutate pre-existing protected tasks or workflows',ps.state==='queued'&&ws.workflow.state==='QUEUED');
+ ok('unprotected legacy bounded task still runs',ns.state==='succeeded');
+ // Restored independent emulator from closed-file D1/KV snapshot; not hosted restore.
+ await mf.dispose();mf=null;
+ const backup=mkdtempSync(join(tmpdir(),'agw14-restore-'));
+ try{
+  cpSync(join(dir,'d1'),join(backup,'d1'),{recursive:true});cpSync(join(dir,'kv'),join(backup,'kv'),{recursive:true});
+  mf=new Miniflare(opts(backup));await connect();env={...env,DB:db,OAUTH_KV:kv};
+  const restored=await rpc('checkpoint_get',{project:projectKey});
+  ok('isolated D1/KV snapshot restores exact fenced checkpoint',restored.revision===1&&restored.value===payload.value);
+  const c4=await pilotControlConfig(env);ok('restored consumed pilot cannot redispatch',(await pilotTick(c4,{clock:()=>now+110000,fetcher:async()=>assert.fail('no redispatch after restore')})).scheduler==='POLL_LIMIT_OR_NOT_DUE');
+  await mf.dispose();mf=null;
+ }finally{rmSync(backup,{recursive:true,force:true});}
+ console.log('AGW14_RECOVERY_METRICS='+JSON.stringify({counts,scope:'additional cancellation, corruption, and bounded recovery fixture; not hosted'}));
  console.log('AGW14_TOTAL='+pass);
 }finally{await mf?.dispose();rmSync(dir,{recursive:true,force:true});}
