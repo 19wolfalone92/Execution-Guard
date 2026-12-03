@@ -182,3 +182,40 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no-install wrangler deploy --dry-run --outdir .agw9-build
           node qualification/agw9-workerd.mjs
+
+  resource-agw12:
+    # One bounded qualification of public source only. No deploy, secrets, cache or artifacts.
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '5c4ababa448f29beab8d71e35001d40a79a1bc51' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and no-op ledger regression
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = '5c4ababa448f29beab8d71e35001d40a79a1bc51'
+          printf 'AGW12_HEAD=%s\nAGW12_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum cloud-dispatch-ledger.mjs test/cloud-dispatch-ledger.test.mjs qualification/agw12-resource.mjs
+          node --test test/cloud-dispatch-ledger.test.mjs test/cloud-machine-pilot.test.mjs test/preview-isolation.test.mjs
+      - name: Actual isolated workerd D1 resource measurements
+        run: |
+          set -eu
+          git show '5c4ababa448f29beab8d71e35001d40a79a1bc51:cloud-dispatch-ledger.mjs' > qualification/.agw12-baseline.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          node qualification/agw12-resource.mjs
+      - name: Bundle and isolated workerd regression
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs

@@ -99,6 +99,13 @@ export async function recordDispatchResponse(db,a,{http_status,workflow_run_id}=
  return cas(db,a,['DISPATCH_UNCERTAIN'],accepted?'DISPATCHED':rejected?'RECOVERY_PENDING':'DISPATCH_UNCERTAIN',',dispatch_http_status=?,dispatch_run_hint=?,delivery_state=?',[http_status,accepted?workflow_run_id:null,accepted?'ACCEPTED':rejected?'REJECTED':'UNKNOWN']);
 }
 const unsettled=['DISPATCH_UNCERTAIN','RECOVERY_PENDING','DISPATCHED','RUNNING','CANCEL_REQUESTED','TERMINATION_PENDING'];
+// An identical observation is a read, not a new grant. The authoritative read
+// above each reconciliation is the linearization point; any later mutation
+// still requires its version/fence CAS. Never re-arm a consumed dispatch.
+function reconcileRecovery(db,a,quarantine=false){
+ if(a.state==='RECOVERY_PENDING'&&(!quarantine||a.quarantined===1))return a;
+ return cas(db,a,[a.state],'RECOVERY_PENDING',quarantine?',quarantined=1':'');
+}
 export async function reconcileCloudRun(db,a,runs,{complete=false}={}){
  a=await authoritative(db,a);
  if(!a||a.consumed!==1||!unsettled.includes(a.state)||!Array.isArray(runs)||runs.length>1000)return null;
@@ -107,14 +114,15 @@ export async function reconcileCloudRun(db,a,runs,{complete=false}={}){
  // A previously observed contradictory run identity is a sticky incident. A
  // later single result cannot prove what happened to the conflicting run.
  const conflict=ids.size>1||correlated.some(r=>!matchRun(a,r)||(a.run_id&&a.run_id!==r.id)||(a.dispatch_run_hint&&a.dispatch_run_hint!==r.id));
- if(a.quarantined||conflict||correlated.some(r=>a.observed_conclusion!==null&&(r.status!=='completed'||r.conclusion!==a.observed_conclusion)))return cas(db,a,[a.state],'RECOVERY_PENDING',',quarantined=1');
+ if(a.quarantined||conflict||correlated.some(r=>a.observed_conclusion!==null&&(r.status!=='completed'||r.conclusion!==a.observed_conclusion)))return reconcileRecovery(db,a,true);
  const good=complete&&ids.size===1&&correlated.length===1;
- if(!good)return cas(db,a,[a.state],'RECOVERY_PENDING');
+ if(!good)return reconcileRecovery(db,a);
  const r=correlated[0];
  let next=r.status==='completed'?'TERMINATION_PENDING':r.status==='in_progress'?'RUNNING':'DISPATCHED';
  if(a.cancel_requested||a.state==='TERMINATION_PENDING')next='TERMINATION_PENDING';
- else if(a.state==='RUNNING'&&next==='DISPATCHED')return cas(db,a,[a.state],'RECOVERY_PENDING');
- try{return await cas(db,a,[a.state],next,',run_id=?,run_attempt=1,observed_conclusion=?,delivery_state=\'OBSERVED\'',[r.id,r.conclusion]);}catch(e){if(/UNIQUE/i.test(String(e)))return cas(db,a,[a.state],'RECOVERY_PENDING',',quarantined=1');throw e;}
+ else if(a.state==='RUNNING'&&next==='DISPATCHED')return reconcileRecovery(db,a);
+ if(a.state===next&&a.run_id===r.id&&a.run_attempt===1&&a.observed_conclusion===r.conclusion&&a.delivery_state==='OBSERVED')return a;
+ try{return await cas(db,a,[a.state],next,',run_id=?,run_attempt=1,observed_conclusion=?,delivery_state=\'OBSERVED\'',[r.id,r.conclusion]);}catch(e){if(/UNIQUE/i.test(String(e)))return reconcileRecovery(db,a,true);throw e;}
 }
 // Separate one-use EXECUTION grant. The authenticated runner-side callback
 // must independently prove its run identity and use this CAS before computing.
@@ -142,7 +150,11 @@ export async function confirmCloudTermination(db,a,proof){
  const receipt=canonical({...proof,run:JSON.parse(canonical(proof.run))});
  if(Buffer.byteLength(receipt)>4096)return null;
  // A platform-only receipt remains terminal-pending with reservation retained.
- if(!proof.physical_termination)return cas(db,a,['TERMINATION_PENDING'],'TERMINATION_PENDING',',receipt_json=?,receipt_sha256=?,terminal_scope=?',[receipt,sha(receipt),proof.verification_scope]);
+ if(!proof.physical_termination){
+  const hash=sha(receipt);
+  if(a.state==='TERMINATION_PENDING'&&a.receipt_json===receipt&&a.receipt_sha256===hash&&a.terminal_scope===proof.verification_scope)return a;
+  return cas(db,a,['TERMINATION_PENDING'],'TERMINATION_PENDING',',receipt_json=?,receipt_sha256=?,terminal_scope=?',[receipt,hash,proof.verification_scope]);
+ }
  return cas(db,a,['TERMINATION_PENDING'],'TERMINATION_CONFIRMED',',receipt_json=?,receipt_sha256=?,terminal_scope=?',[receipt,sha(receipt),proof.verification_scope]);
 }
 export async function beginCloudVerification(db,a){if(!a)return null;return cas(db,a,['TERMINATION_CONFIRMED'],'VERIFYING');}
