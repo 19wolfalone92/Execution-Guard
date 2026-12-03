@@ -189,7 +189,7 @@ export async function privateFetch(request,env,ctx) {
     if(!["fenced_status","pilot_status"].includes(name)&&!ctx.auth.scope.includes(WRITE))return result({error:"write_scope_required"},true);
     try{
       if(name.startsWith("fenced_")){
-        if(typeof env.DB?.withSession!=="function"||containsSecret(args.value)||(pilotResultProject(args.project)&&name!=="fenced_status"))return result({status:"DENIED"},true);
+        if(typeof env.DB?.withSession!=="function"||containsSecret(args.value)||((pilotResultProject(args.project)||args.project?.startsWith("eg-fenced-git-"))&&name!=="fenced_status"))return result({status:"DENIED"},true);
         const r=await fencedCall(env.DB.withSession("first-primary"),owner,name,args,env.EG_RELEASE_SHA);
         return result(r,r.status==="DENIED");
       }
