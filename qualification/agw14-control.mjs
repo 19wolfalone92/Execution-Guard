@@ -51,9 +51,17 @@ function wrap(d){return {prepare(sql){const make=s=>({bind(...args){return make(
 async function connect(){await mf.ready;raw=await mf.getD1Database('DB');db=wrap(raw);kv=await mf.getKVNamespace('OAUTH_KV');}
 const ok=(label,x)=>{assert.ok(x,label);pass++;console.log('AGW14_PASS '+label)};
 let requestID=0;
+let liveHead=policy.head,gitReads=0;
+const gitRead=async(url,opt)=>{
+ gitReads++;assert.equal(opt.method,'GET');assert.equal(opt.headers.Authorization,undefined);assert.equal(opt.redirect,'manual');
+ if(url===api)return json({id:rid,full_name:repo,private:false,default_branch:'main'});
+ if(url===api+'/branches/'+encodeURIComponent(ref))return json({name:ref,commit:{sha:liveHead}});
+ if(url===api+'/git/commits/'+liveHead)return json({sha:liveHead,tree:{sha:policy.tree}});
+ throw Error('unapproved URL');
+};
 async function rpc(name,args={},options={}){
  const ctx={props:{userId:options.owner??owner},auth:{scope:options.scopes??['eg:read','eg:write']}};
- const r=await privateFetch(new Request(PREVIEW_HOST+'/mcp-private',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++requestID,method:'tools/call',params:{name,arguments:args}})}),options.env??env,ctx);
+ const r=await privateFetch(new Request(PREVIEW_HOST+'/mcp-private',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++requestID,method:'tools/call',params:{name,arguments:args}})}),options.env??env,ctx,{gitFetcher:options.gitFetcher??gitRead});
  const data=await r.json();return data.result?.content?.[0]?.text?JSON.parse(data.result.content[0].text):data;
 }
 const denied=r=>r?.status==='DENIED'||r?.error==='fencing_required'||r?.error==='write_scope_required'||r?.error==='forbidden';
@@ -76,6 +84,8 @@ try{
  ok('read-only caller cannot acquire',denied(await rpc('fenced_acquire',holder,{scopes:['eg:read']})));
  ok('wrong owner cannot acquire',denied(await rpc('fenced_acquire',holder,{owner:'wrong-owner'})));
  stage='api_concurrent_acquire';
+ liveHead='d'.repeat(40);ok('different live branch HEAD denies even with matching release SHA',denied(await rpc('fenced_acquire',holder)));liveHead=policy.head;
+ ok('live provider unavailable fails closed',denied(await rpc('fenced_acquire',holder,{gitFetcher:async()=>{throw Error('offline')}})));
  const race=await Promise.all([rpc('fenced_acquire',holder),rpc('fenced_acquire',otherHolder)]);ok('one API acquisition winner',race.filter(x=>x.status==='ACQUIRED').length===1);
  const win=race.find(x=>x.status==='ACQUIRED'),base=win.lease.executor==='client-a'?holder:otherHolder;
  const first={...base,lease_id:win.lease_id,generation:win.lease.generation,fencing_token:win.lease.fencing_token};
@@ -83,11 +93,12 @@ try{
  stage='api_revoke_takeover';
  ok('forged capability denied',denied(await rpc('fenced_commit',{...first,lease_id:randomUUID(),operation_id:'forged',value:'bad'})));
  const renewed=await rpc('fenced_heartbeat',first);ok('MCP heartbeat retains exact generation',renewed.status==='RENEWED'&&renewed.lease.generation===first.generation);
- ok('release valid holder',(await rpc('fenced_release',first)).status==='RELEASED');
+ ok('protective release works with GitHub unavailable',(await rpc('fenced_release',first,{gitFetcher:async()=>assert.fail('release must not read GitHub')})).status==='RELEASED');
  const replacement=await rpc('fenced_acquire',otherHolder);ok('takeover increments generation',replacement.status==='ACQUIRED'&&replacement.lease.generation===first.generation+1);
  const current={...otherHolder,lease_id:replacement.lease_id,generation:replacement.lease.generation,fencing_token:replacement.lease.fencing_token};
  ok('stale holder with fresh generation denied',denied(await rpc('fenced_commit',{...first,generation:current.generation,fencing_token:current.generation,operation_id:'stale',value:'bad'})));
  stage='api_atomic_commit';
+ liveHead='e'.repeat(40);ok('HEAD change after acquisition denies commit',denied(await rpc('fenced_commit',{...current,operation_id:'head-change',value:'bad'})));liveHead=policy.head;
  const payload={...current,operation_id:'delivery-1',value:'verified checkpoint fixture'};
  const writes=await Promise.all([rpc('fenced_commit',payload),rpc('fenced_commit',payload)]);
  ok('one atomic commit one deduplicated replay',writes.map(x=>x.status).sort().join(',')==='COMMITTED,DEDUPLICATED');
@@ -117,6 +128,7 @@ try{
  await L.registerCloudAuthorization(db,permit,now);
  const submitted=await rpc('pilot_submit');ok('MCP submit commits budgeted queue',submitted.outcome==='COMMITTED');
  ok('MCP submit replay deduplicated',(await rpc('pilot_submit')).outcome==='DEDUPLICATED');
+ ok('manual tick rejects read-only scope',denied(await rpc('pilot_tick',{}, {scopes:['eg:read']})));
  const c=await pilotControlConfig(env);let attempt=await L.readCloudAttempt(db,owner,project,permit.attempt_id);const fetch=fixtureFetch(attempt);
  stage='pilot_dispatch';
  const dispatched=await Promise.all([pilotTick(c,{clock,fetcher:fetch.f}),pilotTick(c,{clock,fetcher:fetch.f})]);ok('one scheduler dispatch POST',fetch.posts===1&&dispatched.some(x=>x.status==='DISPATCH_ACCEPTED'));
@@ -127,7 +139,15 @@ try{
  stage='pilot_reconcile';
  const complete=run(attempt,{status:'completed',conclusion:'success'}),ff=fixtureFetch(attempt,{rows:[complete],live:complete});
  const later=()=>now+16000;
- const pending=await pilotTick(c,{clock:later,fetcher:ff.f});ok('terminal observation retains slot without physical proof',pending.status==='TERMINATION_PENDING'&&!pending.slot_released);
+ const logHost='fixture.blob.core.windows.net',logURL='https://'+logHost+'/fixed-log?sig=fixture-only';
+ c.approvedLogHost=logHost;env={...env,EG_AGW15_LOG_HOST:logHost};
+ const job={id:456,run_id:123,head_sha:policy.head,head_branch:ref,workflow_name:'Cloud machine pilot',name:'pilot',status:'completed',conclusion:'success',labels:['ubuntu-latest'],steps:[{number:1,name:'Set up job',status:'completed',conclusion:'success'},{number:2,name:'Authenticated admission then fixed operation',status:'completed',conclusion:'success'},{number:3,name:'Complete job',status:'completed',conclusion:'success'}],started_at:new Date(now).toISOString(),completed_at:new Date(now+10000).toISOString()};
+ let verifierCalls=0;
+ const independent=async(url,opt)=>{if(url===api+'/actions/runs/123/attempts/1/jobs?per_page=10'){verifierCalls++;return json({total_count:1,jobs:[job]});}if(url===api+'/actions/jobs/456'){verifierCalls++;return json(job);}if(url===api+'/actions/jobs/456/logs'){verifierCalls++;return new Response(null,{status:302,headers:{Location:logURL}});}if(url===logURL){verifierCalls++;assert.equal(opt.headers.Authorization,undefined);return new Response('EG_AGW9_FIXED_OUTPUT_SHA256='+hash('42')+'\n');}return ff.f(url,opt);};
+ const pending=await pilotTick(c,{clock:later,fetcher:independent});ok('terminal observation retains slot without physical proof',pending.status==='TERMINATION_PENDING'&&!pending.slot_released&&pending.terminal_scope==='platform_terminal_only');
+ const observation=await rpc('pilot_status');ok('independent evidence persisted and read back through MCP',observation.platform_evidence?.job?.id===456&&observation.platform_evidence.output_sha256===hash('42')&&!observation.slot_released);
+ const er=await raw.prepare('SELECT digest,evidence FROM eg_pilot_observation WHERE attempt_id=?').bind(permit.attempt_id).first();ok('exact persisted evidence digest',hash(er.evidence)===er.digest);
+ let immutable=false;try{await raw.prepare('UPDATE eg_pilot_observation SET evidence=? WHERE attempt_id=?').bind('{}',permit.attempt_id).run()}catch{immutable=true;}ok('platform evidence cannot be overwritten',immutable);
  stage='pilot_fixture_verify';
  const receipt=await pilotTick(c,{clock:()=>now+32000,fetcher:ff.f,verifier:async a=>({run:{id:123,run_attempt:1,repository_id:rid,workflow_id:999,event:'workflow_dispatch',head_branch:ref,head_sha:policy.head,tree:policy.tree,display_title:L.correlationTitle(a),operation_fingerprint:a.permit.operation_fingerprint,status:'completed',conclusion:'success'},conclusion:'success',platform_terminal:true,physical_termination:true,verification_scope:'independent_containment',output_sha256:hash('42'),evidence_sha256:hash('synthetic containment fixture only')})});
  ok('fixture containment proof accepted',receipt.status==='TERMINATION_CONFIRMED');
@@ -139,7 +159,7 @@ try{
  ok('delivery retry no re-execution',(await pilotTick(c,{clock:()=>now+34000,fetcher:async()=>assert.fail('no network on replay')})).delivery==='DELIVERED');
  const lifecycle=Object.entries(counts).filter(([k])=>k.startsWith('pilot_')||k==='runner_admission').reduce((x,[,v])=>({reads:x.reads+v.reads,writes:x.writes+v.writes,queries:x.queries+v.queries}),{reads:0,writes:0,queries:0});
  ok('measured integrated fixture within provisional reservation',lifecycle.reads<=resource.d1_reads&&lifecycle.writes<=resource.d1_writes);
- console.log('AGW14_METRICS='+JSON.stringify({counts,lifecycle,external_fixture_calls:fetch.requests.length+ff.requests.length,scope:'MCP handler with injected authenticated contexts; actual workerd D1; fixture GitHub and physical proof; not hosted'}));
+ console.log('AGW14_METRICS='+JSON.stringify({counts,lifecycle,external_fixture_calls:fetch.requests.length+ff.requests.length+verifierCalls,protected_git_read_calls:gitReads,scope:'MCP handler with injected authenticated contexts; actual workerd D1; fixture GitHub and physical proof; not hosted'}));
 
  stage='corruption_guard';
  const finished=await L.readCloudAttempt(db,owner,project,permit.attempt_id);

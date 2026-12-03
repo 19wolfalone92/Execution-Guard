@@ -45,6 +45,19 @@ async function getJSON(fetcher,url,credential){
  const r=await fetcher(url,{method:'GET',headers,redirect:'manual',signal:AbortSignal.timeout(10000)});
  if(r.status!==200)throw Error('upstream_status');return {data:await boundedJSON(r),link:r.headers.get('Link')||''};
 }
+// Point-in-time public read for protected human checkpoint operations. No
+// credentials or arbitrary repository/ref; no claim of cross-provider locking.
+export async function readProtectedGitHead(fetcher=platformFetch){
+ try{
+ const repo=(await getJSON(fetcher,API)).data;
+ if(repo.id!==REPO_ID||repo.full_name!==REPO||repo.private!==false||repo.default_branch!=='main')return null;
+ const branch=(await getJSON(fetcher,API+'/branches/'+encodeURIComponent(REF))).data;
+ if(branch.name!==REF||!hex40.test(branch.commit?.sha||''))return null;
+ const head=branch.commit.sha,commit=(await getJSON(fetcher,API+'/git/commits/'+head)).data;
+ if(commit.sha!==head||!hex40.test(commit.tree?.sha||''))return null;
+ return {head,tree:commit.tree.sha,repository_id:REPO_ID,ref:REF};
+ }catch{return null;}
+}
 // Only a separately authorized selected-repository App; never the existing
 // Connector installation. Both legacy and new stateless ghs token formats are
 // treated as opaque bearer credentials. No token leaves the Worker process.

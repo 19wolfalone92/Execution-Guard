@@ -1,5 +1,6 @@
 import { OUTPUT_SCHEMAS, structuredResult } from "./administrative-output.mjs";
 import {protectedProject,pilotResultProject,fencedCall} from "./fenced-checkpoint.mjs";
+import {readProtectedGitHead} from "./cloud-machine-pilot.mjs";
 import {pilotControlConfig,pilotSubmit,pilotStatus,pilotCancel,pilotTick} from "./pilot-control.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { administrativeTools, canonicalAdminName, handleAdministrative } from "./administrative.mjs";
@@ -127,7 +128,7 @@ const handlers = {
   execution_finalize:(db,owner,args)=>executionFinalize(db,owner,args),
   system_health:(db,owner,args)=>systemHealth(db,owner,args)
 };
-export async function privateFetch(request,env,ctx) {
+export async function privateFetch(request,env,ctx,{gitFetcher}={}) {
   if (!isOwner(env,ctx)) return json({error:"forbidden"},403);
   const origin=request.headers.get("Origin");
   if (origin && ![authHost(env),"https://chatgpt.com","https://www.chatgpt.com"].includes(origin)) return json({error:"forbidden"},403);
@@ -192,7 +193,18 @@ export async function privateFetch(request,env,ctx) {
     try{
       if(name.startsWith("fenced_")){
         if(typeof env.DB?.withSession!=="function"||containsSecret(args.value)||((pilotResultProject(args.project)||args.project?.startsWith("eg-fenced-git-"))&&name!=="fenced_status"))return result({status:"DENIED"},true);
-        const r=await fencedCall(env.DB.withSession("first-primary"),owner,name,args,env.EG_RELEASE_SHA);
+        // Distinguish the deployed release from the live branch. The current
+        // witness does not authorize resetting a project to a new Git HEAD.
+        // Protective release/revoke must remain possible if GitHub is down.
+        let head=args.expected_head??env.EG_RELEASE_SHA;
+        if(!/^[a-f0-9]{40}$/.test(env.EG_RELEASE_SHA||""))return result({status:"DENIED"},true);
+        if(["fenced_acquire","fenced_heartbeat","fenced_commit"].includes(name)){
+          const live=await readProtectedGitHead(gitFetcher);
+          if(!live||live.head!==args.expected_head)return result({status:"DENIED",reason:"live_head_unverified_or_changed"},true);
+          head=live.head;
+        }
+        const r=await fencedCall(env.DB.withSession("first-primary"),owner,name,args,head);
+        if(name==="fenced_status")r.release_sha=env.EG_RELEASE_SHA;
         return result(r,r.status==="DENIED");
       }
       const c=await pilotControlConfig(env);if(!c)return result({status:"DENIED"},true);
