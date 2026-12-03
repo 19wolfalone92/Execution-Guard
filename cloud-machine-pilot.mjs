@@ -20,6 +20,7 @@ const validPolicy=p=>exact(p,['head','tree','workflow_id','actor_id','approved_u
 const validBody=b=>exact(b,['attempt_id','generation','fence','run_id'])&&typeof b.attempt_id==='string'&&uuid.test(b.attempt_id)&&integer(b.generation)&&typeof b.fence==='string'&&hex64.test(b.fence)&&integer(b.run_id);
 const validClock=(p,now)=>validPolicy(p)&&integer(now)&&p.approved_until_ms>now&&p.billing_verified_until_ms>now;
 const permitMatches=(a,p,now)=>a&&validClock(p,now)&&a.owner===OWNER_ID&&a.project===PROJECT&&a.permit?.repository_id===REPO_ID&&a.permit?.workflow_id===p.workflow_id&&a.permit?.ref===REF&&a.permit?.head===p.head&&a.permit?.tree===p.tree&&a.permit?.operation==='fixed-arithmetic-v1'&&a.permit?.operation_fingerprint===fixedOperationFingerprint&&a.deadline>now&&a.deadline<=Math.min(p.approved_until_ms,p.billing_verified_until_ms)&&a.resources?.cost_microusd===0&&a.resources?.artifact_bytes===0&&a.resources?.github_requests>=16&&a.resources?.wall_ms>=120000&&a.daily_start===cloudDayStart(now)&&a.resources?.d1_writes>=48&&a.resources?.d1_reads>=1024;
+export function validPilotControlPermit(p,policy,now){return !!p&&validPolicy(policy)&&p.owner===OWNER_ID&&p.project===PROJECT&&p.repository_id===REPO_ID&&p.workflow_id===policy.workflow_id&&p.ref===REF&&p.head===policy.head&&p.tree===policy.tree&&p.operation==='fixed-arithmetic-v1'&&p.operation_fingerprint===fixedOperationFingerprint&&p.resources?.d1_writes>=128&&p.resources?.d1_reads>=4096&&p.resources?.github_requests>=40&&p.resources?.cost_microusd===0&&p.resources?.artifact_bytes===0&&(now===undefined||validClock(policy,now)&&p.deadline_ms>now&&p.deadline_ms<=Math.min(policy.approved_until_ms,policy.billing_verified_until_ms));}
 export const pilotAudience=(b)=>'https://execution-guard.invalid/agw9/'+b.attempt_id+'/'+b.generation+'/'+b.fence;
 // Explicit manual redirects for pre-2026-12-22 workerd compatibility; every
 // consumer rejects all 3xx without following Location. No secrets
@@ -131,6 +132,19 @@ export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fe
 function normalized(r,a,policy){
  const trusted=r?.repository?.id===REPO_ID&&r?.head_repository?.id===REPO_ID&&String(r?.actor?.id)===policy.actor_id&&r?.actor?.type==='Bot'&&String(r?.triggering_actor?.id)===policy.actor_id&&r?.triggering_actor?.type==='Bot'&&r?.path===WORKFLOW;
  return {id:r?.id,run_attempt:r?.run_attempt,repository_id:trusted?REPO_ID:null,workflow_id:r?.workflow_id,event:r?.event,head_branch:r?.head_branch,head_sha:r?.head_sha,tree:policy.tree,display_title:r?.display_title,operation_fingerprint:a.permit.operation_fingerprint,status:r?.status,conclusion:r?.conclusion};
+}
+// Read-only bounded reconciliation of a consumed attempt. No token mint or POST.
+export async function observePilotRun(db,a,policy,{fetcher=platformFetch}={}){
+ if(!a?.consumed||!validPolicy(policy)||a.owner!==OWNER_ID||a.project!==PROJECT||a.permit.head!==policy.head||a.permit.tree!==policy.tree||a.permit.workflow_id!==policy.workflow_id)return null;
+ try{
+ const q=new URLSearchParams({head_sha:policy.head,event:'workflow_dispatch',branch:REF,per_page:'100'});
+ const list=await getJSON(fetcher,API+'/actions/workflows/'+policy.workflow_id+'/runs?'+q);const rows=list.data.workflow_runs;
+ if(!Array.isArray(rows)||rows.length>100||list.data.total_count!==rows.length||/rel=\"next\"/.test(list.link))return null;
+ const commit=(await getJSON(fetcher,API+'/git/commits/'+policy.head)).data;if(commit.sha!==policy.head||commit.tree?.sha!==policy.tree)return null;
+ const matched=rows.filter(r=>r?.display_title===correlationTitle(a)||r?.id===a.run_id);const observations=matched.map(r=>normalized(r,a,policy));
+ if(matched.length===1){const live=normalized((await getJSON(fetcher,API+'/actions/runs/'+matched[0].id)).data,a,policy);if(Object.keys(observations[0]).some(k=>!['status','conclusion'].includes(k)&&observations[0][k]!==live[k]))return reconcileCloudRun(db,a,[observations[0],live],{complete:true});observations[0]=live;}
+ return reconcileCloudRun(db,a,observations,{complete:true});
+ }catch{return null;}
 }
 // Runner admission does not infer a run from a JWT alone. It independently
 // correlates a complete, bounded list, then rechecks the exact run and commit.

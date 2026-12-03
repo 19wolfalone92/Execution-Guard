@@ -1,4 +1,5 @@
 import { pilotAdmissionRoute } from "./cloud-machine-pilot.mjs";
+import {pilotControlConfig,pilotTick} from "./pilot-control.mjs";
 import { recoveryQualification } from "./recovery-qualification.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { timingSafeEqual, createHash } from "node:crypto";
@@ -191,6 +192,9 @@ export default {...gateway,async fetch(request,env,ctx){
     const secret=env.EG_PREVIEW_TICK_SECRET,provided=request.headers.get("Authorization")||"";
     if(typeof secret!=="string"||secret.length<32||provided.length>512||!timingSafeEqual(createHash("sha256").update(provided).digest(),createHash("sha256").update("Bearer "+secret).digest()))return new Response("Forbidden",{status:403});
     if(!await previewStorageReady(env))return new Response("Preview storage not qualified",{status:503});
+    if(url.searchParams.get("diagnostic")==="agw14-pilot"){
+      try{const c=await pilotControlConfig(env);if(!c)return new Response("Not ready",{status:503});return Response.json(await pilotTick(c),{headers:{"Cache-Control":"no-store"}});}catch{return new Response("Control unavailable",{status:503});}
+    }
     if(url.searchParams.get("diagnostic")==="prior-proof"){
       if(env.EG_PREVIEW_BROWSER_QUALIFICATION!=="true")return new Response("Not found",{status:404});
       const result=await executionFinalize(env.DB,env.EG_OWNER_GITHUB_ID,{project:"eg-qualification-browser-a34bbee1-4df0-4938-9f42-7c8751e44f50",workflow_id:"15992bad-d1dd-4b48-98cb-5b57c6ec635b"});

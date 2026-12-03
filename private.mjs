@@ -1,4 +1,6 @@
 import { OUTPUT_SCHEMAS, structuredResult } from "./administrative-output.mjs";
+import {protectedProject,pilotResultProject,fencedCall} from "./fenced-checkpoint.mjs";
+import {pilotControlConfig,pilotSubmit,pilotStatus,pilotCancel} from "./pilot-control.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { administrativeTools, canonicalAdminName, handleAdministrative } from "./administrative.mjs";
 import { isOwner, READ, WRITE, authHost, PREVIEW_HOST, previewStorageReady } from "./security.mjs";
@@ -67,6 +69,19 @@ const tools = [
   def("system_health","Read database, persistence probe and per-owner workload counts.",{},[])
 ];
 const adminTools=administrativeTools(def,tools);
+const holderFields={project,executor:{type:"string",minLength:1,maxLength:64},task:{type:"string",minLength:1,maxLength:64},expected_head:{type:"string",pattern:"^[a-f0-9]{40}$"},expected_revision:{type:"integer",minimum:0,maximum:2147483646}};
+const leaseFields={...holderFields,lease_id:taskId,generation:{type:"integer",minimum:1},fencing_token:{type:"integer",minimum:1}};
+const fencedTools=[
+ def("fenced_status","Read redacted protected checkpoint lease.",{project},["project"]),
+ def("fenced_acquire","Acquire one server-minted session capability for a protected preview checkpoint.",holderFields,Object.keys(holderFields),true),
+ def("fenced_heartbeat","Extend the exact active lease.",leaseFields,Object.keys(leaseFields),true),
+ def("fenced_release","Revoke the exact active lease.",leaseFields,Object.keys(leaseFields),true),
+ def("fenced_commit","Atomically commit a protected checkpoint using the exact lease and operation ID.",{...leaseFields,operation_id:{type:"string",minLength:1,maxLength:64},value:{type:"string",maxLength:4096}},[...Object.keys(leaseFields),"operation_id","value"],true),
+ def("pilot_submit","Submit only the separately preauthorized fixed preview pilot.",{},[],true),
+ def("pilot_status","Read fixed preview pilot status.",{},[]),
+ def("pilot_cancel","Request cancellation; no claim of external process termination.",{},[],true)
+];
+const fencedNames=new Set(fencedTools.map(x=>x.name));
 function json(value, status=200) { return Response.json(value,{status,headers:{"Cache-Control":"no-store"}}); }
 function validArgs(args,keys) {return args && typeof args==="object" && !Array.isArray(args) && Object.keys(args).length===keys.length && keys.every(k=>Object.hasOwn(args,k));}
 // Validate the declared schema centrally before any tool handler, including types
@@ -155,14 +170,34 @@ export async function privateFetch(request,env,ctx) {
   // Experimental surface is off by default and cannot activate in production.
   const activeAdmin=env.EG_ENVIRONMENT==="preview"&&env.EG_ADMIN_GATEWAY_ENABLED==="true"&&await previewStorageReady(env).catch(()=>false);
   structured=activeAdmin&&env.EG_OUTPUT_SCHEMAS_ENABLED==="true"&&["2025-06-18","2025-11-25","2026-07-28"].includes(request.headers.get("MCP-Protocol-Version"));
-  const baseInventory=activeAdmin?[...tools,...adminTools]:tools;
-  const inventory=structured?baseInventory.map(t=>({...t,outputSchema:OUTPUT_SCHEMAS[t.name]})):baseInventory;
+  const activeFence=env.EG_ENVIRONMENT==="preview"&&env.EG_AGW14_CONTROL_ENABLED==="true"&&await previewStorageReady(env).catch(()=>false);
+  const baseInventory=[...(activeAdmin?[...tools,...adminTools]:tools),...(activeFence?fencedTools:[])];
+  const inventory=structured?baseInventory.map(t=>OUTPUT_SCHEMAS[t.name]?{...t,outputSchema:OUTPUT_SCHEMAS[t.name]}:t):baseInventory;
   if(m.method==="tools/list")return reply({tools:inventory});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
   requestedName=m.params?.name;
   const name=activeAdmin?canonicalAdminName(requestedName):requestedName,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
   const definition=inventory.find(t=>t.name===requestedName);
   if(definition&&(!writeNames.has(name)||ctx.auth.scope.includes(WRITE))&&!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid arguments");
+  // Protect preview projects even if the experimental control flag is turned off.
+  // Canonical alias normalization precedes this gate; existing production API
+  // is unchanged. No legacy project/workflow/task mutation for protected scope.
+  if(env.EG_ENVIRONMENT==="preview"&&protectedProject(args?.project)&&writeNames.has(name))return result({error:"fencing_required"},true);
+  if(fencedNames.has(name)){
+    structured=false; // new experimental tools use text result until schemas qualify
+    if(!activeFence||!definition||!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid protected operation");
+    if(!["fenced_status","pilot_status"].includes(name)&&!ctx.auth.scope.includes(WRITE))return result({error:"write_scope_required"},true);
+    try{
+      if(name.startsWith("fenced_")){
+        if(typeof env.DB?.withSession!=="function"||containsSecret(args.value)||(pilotResultProject(args.project)&&name!=="fenced_status"))return result({status:"DENIED"},true);
+        const r=await fencedCall(env.DB.withSession("first-primary"),owner,name,args,env.EG_RELEASE_SHA);
+        return result(r,r.status==="DENIED");
+      }
+      const c=await pilotControlConfig(env);if(!c)return result({status:"DENIED"},true);
+      const r=await ({pilot_submit:pilotSubmit,pilot_status:pilotStatus,pilot_cancel:pilotCancel}[name])(c);
+      return result(r,r.status==="DENIED"||r.outcome==="DENIED");
+    }catch{return result({error:"protected_storage_or_control_error"},true);}
+  }
   if(activeAdmin)try {
     const admin=await handleAdministrative(name,args,ctx.auth.scope,{health:()=>systemHealth(env.DB,owner,{}),github:()=>githubRepositoryStatus({owner:"19wolfalone92",repo:"Execution-Guard"},githubReadFetcher(env))});
     if(admin!==undefined)return result(admin,!!admin.error);

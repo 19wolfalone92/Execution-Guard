@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,verify as verifySignature,randomUUID} from 'node:crypto';
+import * as L from '../cloud-dispatch-ledger.mjs';
+import * as P from '../cloud-machine-pilot.mjs';
+const now=Date.now(), sec=Math.floor(now/1000), clock=()=>now;
+const repo='19wolfalone92/Execution-Guard', ref='feature/administrative-gateway-agw1-20261202', workflow='.github/workflows/cloud-machine-pilot.yml', api='https://api.github.com/repos/'+repo, issuer='https://token.actions.githubusercontent.com', jwks=issuer+'/.well-known/jwks';
+const owner='336868992',project='execution-guard-admin-gateway',rid=1471469300;
+const policy={head:'a'.repeat(40),tree:'b'.repeat(40),workflow_id:999,actor_id:'12345',approved_until_ms:now+240000,billing_verified_until_ms:now+240000};
+const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+const other=generateKeyPairSync('rsa',{modulusLength:2048});
+const key={...publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use:'sig'};
+const credential={token:'ghs_fixture_machine_token_never_real',expires_ms:now+240000};
+const app={app_id:555,installation_id:888,private_key_pem:privateKey.export({format:'pem',type:'pkcs1'}).toString()};
+const appURL='https://api.github.com/app/installations/888';
+const perms={actions:'write',contents:'read',metadata:'read'};
+const resource=Object.fromEntries(L.RESOURCES.map(k=>[k,k==='cost_microusd'||k==='artifact_bytes'?0:k==='slots'?1:k==='wall_ms'?120000:k==='github_requests'?40:k==='d1_writes'?128:k==='d1_reads'?4096:10]));
+function fixtureBody(){return {attempt_id:randomUUID(),generation:1,fence:'c'.repeat(64),run_id:123};}
+function claims(body){return {iss:issuer,aud:P.pilotAudience(body),sub:'repo:'+repo+':ref:refs/heads/'+ref,repository:repo,repository_id:String(rid),repository_owner_id:owner,event_name:'workflow_dispatch',ref:'refs/heads/'+ref,ref_type:'branch',sha:policy.head,workflow_ref:repo+'/'+workflow+'@refs/heads/'+ref,workflow_sha:policy.head,runner_environment:'github-hosted',run_id:String(body.run_id),run_attempt:'1',actor_id:policy.actor_id,jti:'fixture-jti',iat:sec-1,nbf:sec-1,exp:sec+120};}
+const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+function jwt(body,changes={},headerChanges={},priv=privateKey){const h=b64({alg:'RS256',kid:key.kid,typ:'JWT',...headerChanges}),c=b64({...claims(body),...changes});return h+'.'+c+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+c),priv).toString('base64url');}
+const json=(value,options={})=>Response.json(value,options);
+async function keyfetch(url,opt){assert.equal(url,jwks);assert.equal(opt.redirect,'manual');assert.equal(opt.headers.Authorization,undefined);return json({keys:[key]});}
+const verify=(t,b,opts={})=>P.verifyPilotJWT(t,b,opts.policy??policy,opts.now??now,opts.fetcher??keyfetch);
+function body(a){return {attempt_id:a.attempt_id,generation:a.generation,fence:a.fence,run_id:123};}
+function run(a,over={}){return {id:123,run_attempt:1,repository:{id:rid},head_repository:{id:rid},actor:{id:Number(policy.actor_id),type:'Bot'},triggering_actor:{id:Number(policy.actor_id),type:'Bot'},workflow_id:policy.workflow_id,path:workflow,event:'workflow_dispatch',head_branch:ref,head_sha:policy.head,display_title:L.correlationTitle(a),status:'in_progress',conclusion:null,...over};}
+function fixtureFetch(a,{rows=[run(a)],live=run(a),commitTree=policy.tree,status=200,postValue={workflow_run_id:123},listCount=rows.length,listLink='',failAt=null,after=null,installationChanges={},tokenChanges={},botChanges={}}={}){let posts=0,requests=[];const f=async(url,opt)=>{requests.push([url,opt.method]);assert.equal(opt.redirect,'manual');if(url===jwks){assert.equal(opt.headers.Authorization,undefined);return json({keys:[key]});}if(failAt===url)throw Error('fixture transport loss');if(url.startsWith(appURL)){const parts=opt.headers.Authorization.slice(7).split('.');const msg=parts[0]+'.'+parts[1];assert.equal(verifySignature('RSA-SHA256',Buffer.from(msg),publicKey,Buffer.from(parts[2],'base64url')),true);assert.equal(JSON.parse(Buffer.from(parts[1],'base64url')).iss,String(app.app_id));if(url===appURL){return json({id:app.installation_id,app_id:app.app_id,account:{id:Number(owner)},repository_selection:'selected',suspended_at:null,app_slug:'fixture-pilot',permissions:perms,...installationChanges});}assert.equal(url,appURL+'/access_tokens');assert.deepEqual(JSON.parse(opt.body),{repository_ids:[rid],permissions:perms});return json({token:credential.token,expires_at:new Date(credential.expires_ms).toISOString(),repository_selection:'selected',repositories:[{id:rid,full_name:repo}],permissions:perms,...tokenChanges},{status:201});}if(url==='https://api.github.com/users/fixture-pilot%5Bbot%5D'){assert.equal(opt.headers.Authorization,undefined);return json({id:Number(policy.actor_id),type:'Bot',login:'fixture-pilot[bot]',...botChanges});}assert.ok(url.startsWith(api));if(after)await after(url,opt);if(opt.method==='POST'){posts++;assert.equal(url,api+'/actions/workflows/999/dispatches');assert.equal(opt.headers.Authorization,'Bearer '+credential.token);assert.deepEqual(JSON.parse(opt.body),{ref,inputs:{attempt_id:a.attempt_id,generation:String(a.generation),fence:a.fence}});return status===204?new Response(null,{status}):json(postValue,{status});}if(url===api)return json({id:rid,full_name:repo,private:false,default_branch:'main'});if(url===api+'/actions/workflows/999')return json({id:999,path:workflow,state:'active'});if(url.startsWith(api+'/branches/'))return json({commit:{sha:policy.head}});if(url.startsWith(api+'/git/commits/'))return json({sha:policy.head,tree:{sha:commitTree}});if(url.startsWith(api+'/contents/'))return json({type:'file',path:workflow});if(url.startsWith(api+'/actions/workflows/999/runs?')){assert.equal(opt.headers.Authorization,undefined);return json({total_count:listCount,workflow_runs:rows},{headers:{Link:listLink}});}if(url===api+'/actions/runs/123'){assert.equal(opt.headers.Authorization,undefined);return json(live);}throw Error('unexpected URL');};return {f,get posts(){return posts},requests};}
+const admitted=(d,b,tok,f,over={})=>P.admitPilotRunner(d,b,tok,policy,{clock,fetcher:f,storageReady:async()=>true,...over});
+const dispatch=(d,a,f,creds=app,pol=policy)=>P.dispatchPilotOnce(d,a,pol,creds,{clock,fetcher:f});
+const reload=(d,a)=>L.readCloudAttempt(d,a.owner,a.project,a.attempt_id);
+
+import {createHash} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {Miniflare,createFetchMock} from 'miniflare';
+import {privateFetch} from '../private.mjs';
+import {initializeFencedCheckpoint} from '../fenced-checkpoint.mjs';
+import {initializePilotControl,pilotControlConfig,pilotTick} from '../pilot-control.mjs';
+import {PREVIEW_HOST} from '../security.mjs';
+const hash=s=>createHash('sha256').update(s).digest('hex');
+const dir=mkdtempSync(join(tmpdir(),'agw14-'));
+const opts=()=>{const mock=createFetchMock();mock.disableNetConnect();return {modules:true,script:"export default {fetch(){return new Response('fixture')}}",compatibilityDate:'2026-08-06',d1Databases:['DB'],d1Persist:join(dir,'d1'),kvNamespaces:['OAUTH_KV'],kvPersist:join(dir,'kv'),fetchMock:mock}};
+let mf=new Miniflare(opts()),pass=0,raw,db,kv,env,stage=null;
+const counts={};
+function metric(r){if(!stage)return;const m=r.meta;assert.ok(m&&Number.isFinite(m.rows_read)&&Number.isFinite(m.rows_written));const v=counts[stage]??={queries:0,reads:0,writes:0,sql_ms:0};v.queries++;v.reads+=m.rows_read;v.writes+=m.rows_written;v.sql_ms+=Number(m.duration??0);}
+function wrap(d){return {prepare(sql){const make=s=>({bind(...args){return make(s.bind(...args))},first:async()=>{const r=await s.all();metric(r);return r.results[0]??null},all:async()=>{const r=await s.all();metric(r);return r},run:async()=>{const r=await s.run();metric(r);return r}});return make(d.prepare(sql))},withSession(x){return wrap(d.withSession(x))}};}
+async function connect(){await mf.ready;raw=await mf.getD1Database('DB');db=wrap(raw);kv=await mf.getKVNamespace('OAUTH_KV');}
+const ok=(label,x)=>{assert.ok(x,label);pass++;console.log('AGW14_PASS '+label)};
+let requestID=0;
+async function rpc(name,args={},options={}){
+ const ctx={props:{userId:options.owner??owner},auth:{scope:options.scopes??['eg:read','eg:write']}};
+ const r=await privateFetch(new Request(PREVIEW_HOST+'/mcp-private',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++requestID,method:'tools/call',params:{name,arguments:args}})}),options.env??env,ctx);
+ const data=await r.json();return data.result?.content?.[0]?.text?JSON.parse(data.result.content[0].text):data;
+}
+const denied=r=>r?.status==='DENIED'||r?.error==='fencing_required'||r?.error==='write_scope_required'||r?.error==='forbidden';
+try{
+ await connect();await raw.exec('CREATE TABLE eg_preview_identity(id INTEGER PRIMARY KEY,value TEXT NOT NULL);');
+ await raw.exec("INSERT INTO eg_preview_identity VALUES(1,'execution-guard-preview-v1');");await kv.put('eg:preview:identity','execution-guard-preview-v1');
+ ok('explicit fenced initialization',await initializeFencedCheckpoint(db));ok('idempotent initialization',await initializeFencedCheckpoint(db));
+ await L.initializeCloudLedger(db);await initializePilotControl(db);
+ const limits=Object.fromEntries(Object.entries(resource).map(([k,v])=>[k,v*10]));
+ for(const s of ['system',owner+'/'+project]){await L.configureCloudBudget(db,s,1,now+240000,limits);await L.configureCloudDailyBudget(db,s,1,L.cloudDayStart(now),now+240000,limits);}
+ const permit={owner,project,logical_id:randomUUID(),attempt_id:randomUUID(),generation:1,authorization_revision:1,repository_id:rid,workflow_id:999,ref,head:policy.head,tree:policy.tree,operation:'fixed-arithmetic-v1',operation_fingerprint:L.fixedOperationFingerprint,deadline_ms:now+180000,budget_revision:1,resources:resource};
+ env={DB:db,OAUTH_KV:kv,EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-only',EG_AGW14_CONTROL_ENABLED:'true',EG_ADMIN_GATEWAY_ENABLED:'true',EG_AGW9_ADMISSION_ENABLED:'true',EG_RELEASE_SHA:policy.head,EG_AGW9_POLICY_JSON:JSON.stringify(policy),EG_AGW14_PERMIT_JSON:JSON.stringify(permit),EG_AGW14_APP_ID:String(app.app_id),EG_AGW14_INSTALLATION_ID:String(app.installation_id),EG_AGW14_APP_PRIVATE_KEY:app.private_key_pem};
+ const projectKey='eg-fenced-qual14',holder={project:projectKey,executor:'client-a',task:'fixed-task',expected_head:policy.head,expected_revision:0},otherHolder={...holder,executor:'client-b'};
+ stage='api_legacy_denials';
+ ok('legacy PUT denied before provisioning',denied(await rpc('checkpoint_put',{project:projectKey,expected_revision:0,value:'bad'})));
+ ok('legacy alias submit denied',denied(await rpc('executor_submit',{project:projectKey,idempotency_key:'fixture-12345',kind:'health_probe',payload:{}})));
+ ok('legacy project update denied',denied(await rpc('project_update',{project:projectKey,expected_revision:1,patch:{}})));
+ ok('legacy workflow create denied',denied(await rpc('workflow_create',{project:projectKey,name:'fixture',idempotency_key:'fixture-12345',steps:[{key:'health',operation:'health_probe'}]})));
+ ok('flag-off cannot reopen legacy PUT',denied(await rpc('checkpoint_put',{project:projectKey,expected_revision:0,value:'bad'},{env:{...env,EG_AGW14_CONTROL_ENABLED:'false'}})));
+ ok('read-only caller cannot acquire',denied(await rpc('fenced_acquire',holder,{scopes:['eg:read']})));
+ ok('wrong owner cannot acquire',denied(await rpc('fenced_acquire',holder,{owner:'wrong-owner'})));
+ stage='api_concurrent_acquire';
+ const race=await Promise.all([rpc('fenced_acquire',holder),rpc('fenced_acquire',otherHolder)]);ok('one API acquisition winner',race.filter(x=>x.status==='ACQUIRED').length===1);
+ const win=race.find(x=>x.status==='ACQUIRED'),base=win.lease.executor==='client-a'?holder:otherHolder;
+ const first={...base,lease_id:win.lease_id,generation:win.lease.generation,fencing_token:win.lease.fencing_token};
+ const readback=await rpc('fenced_status',{project:projectKey});ok('lease capability not in status',!JSON.stringify(readback).includes(win.lease_id)&&readback.lease.generation===first.generation);
+ stage='api_revoke_takeover';
+ ok('forged capability denied',denied(await rpc('fenced_commit',{...first,lease_id:randomUUID(),operation_id:'forged',value:'bad'})));
+ ok('release valid holder',(await rpc('fenced_release',first)).status==='RELEASED');
+ const replacement=await rpc('fenced_acquire',otherHolder);ok('takeover increments generation',replacement.status==='ACQUIRED'&&replacement.lease.generation===first.generation+1);
+ const current={...otherHolder,lease_id:replacement.lease_id,generation:replacement.lease.generation,fencing_token:replacement.lease.fencing_token};
+ ok('stale holder with fresh generation denied',denied(await rpc('fenced_commit',{...first,generation:current.generation,fencing_token:current.generation,operation_id:'stale',value:'bad'})));
+ stage='api_atomic_commit';
+ const payload={...current,operation_id:'delivery-1',value:'verified checkpoint fixture'};
+ const writes=await Promise.all([rpc('fenced_commit',payload),rpc('fenced_commit',payload)]);
+ ok('one atomic commit one deduplicated replay',writes.map(x=>x.status).sort().join(',')==='COMMITTED,DEDUPLICATED');
+ const stored=await rpc('checkpoint_get',{project:projectKey});ok('legacy GET observes same committed value',stored.revision===1&&stored.value===payload.value);
+ ok('legacy PUT fresh revision still denied',denied(await rpc('checkpoint_put',{project:projectKey,expected_revision:1,value:'bad'})));
+ let direct=false;try{await raw.prepare('UPDATE eg_checkpoints SET value=?,revision=revision+1 WHERE owner=? AND project=?').bind('bad',owner,projectKey).run()}catch{direct=true;}ok('database trigger blocks alternate direct write',direct);
+ ok('conflicting duplicate denied',denied(await rpc('fenced_commit',{...payload,value:'different'})));
+ stage='api_expiry_recovery';
+ const newer={...holder,expected_revision:1};const lease2=await rpc('fenced_acquire',newer);
+ const second={...newer,lease_id:lease2.lease_id,generation:lease2.lease.generation,fencing_token:lease2.lease.fencing_token};
+ await raw.prepare('UPDATE eg_writer_lease SET expires=0 WHERE owner=? AND project=?').bind(owner,projectKey).run(); // fixture clock expiry only
+ ok('expired capability rejected',denied(await rpc('fenced_commit',{...second,operation_id:'expired',value:'bad'})));
+ const lease3=await rpc('fenced_acquire',newer);ok('expired lease takeover',lease3.status==='ACQUIRED'&&lease3.lease.generation===second.generation+1);
+ await mf.dispose();mf=new Miniflare(opts());await connect();env={...env,DB:db,OAUTH_KV:kv};
+ ok('restart rejects stale capability',denied(await rpc('fenced_commit',{...second,operation_id:'late',value:'bad'})));
+ ok('restart preserves committed checkpoint',(await rpc('checkpoint_get',{project:projectKey})).value===payload.value);
+ ok('old response exact replay read-only',(await rpc('fenced_commit',payload)).status==='DEDUPLICATED');
+ stage='pilot_submit';
+ const unavailable=await rpc('pilot_submit');ok('no preauthorization denies admission',unavailable.outcome==='DENIED');
+ await L.registerCloudAuthorization(db,permit,now);
+ const submitted=await rpc('pilot_submit');ok('MCP submit commits budgeted queue',submitted.outcome==='COMMITTED');
+ ok('MCP submit replay deduplicated',(await rpc('pilot_submit')).outcome==='DEDUPLICATED');
+ const c=await pilotControlConfig(env);let attempt=await L.readCloudAttempt(db,owner,project,permit.attempt_id);const fetch=fixtureFetch(attempt);
+ stage='pilot_dispatch';
+ const dispatched=await Promise.all([pilotTick(c,{clock,fetcher:fetch.f}),pilotTick(c,{clock,fetcher:fetch.f})]);ok('one scheduler dispatch POST',fetch.posts===1&&dispatched.some(x=>x.status==='DISPATCH_ACCEPTED'));
+ stage='runner_admission';
+ attempt=await L.readCloudAttempt(db,owner,project,permit.attempt_id);const b=body(attempt),token=jwt(b);
+ ok('runner authenticated via fixture JWT and independent run read',await admitted(db,b,token,fetch.f));
+ ok('runner replay rejected',!(await admitted(db,b,token,fetch.f)));
+ stage='pilot_reconcile';
+ const complete=run(attempt,{status:'completed',conclusion:'success'}),ff=fixtureFetch(attempt,{rows:[complete],live:complete});
+ const later=()=>now+16000;
+ const pending=await pilotTick(c,{clock:later,fetcher:ff.f});ok('terminal observation retains slot without physical proof',pending.status==='TERMINATION_PENDING'&&!pending.slot_released);
+ stage='pilot_fixture_verify';
+ const receipt=await pilotTick(c,{clock:()=>now+32000,fetcher:ff.f,verifier:async a=>({run:{id:123,run_attempt:1,repository_id:rid,workflow_id:999,event:'workflow_dispatch',head_branch:ref,head_sha:policy.head,tree:policy.tree,display_title:L.correlationTitle(a),operation_fingerprint:a.permit.operation_fingerprint,status:'completed',conclusion:'success'},conclusion:'success',platform_terminal:true,physical_termination:true,verification_scope:'independent_containment',output_sha256:hash('42'),evidence_sha256:hash('synthetic containment fixture only')})});
+ ok('fixture containment proof accepted',receipt.status==='TERMINATION_CONFIRMED');
+ stage='pilot_checkpoint_deliver';
+ const delivered=await pilotTick(c,{clock:()=>now+33000,fetcher:async()=>assert.fail('no network during finalization')});
+ ok('verified ledger result projected through fenced checkpoint',delivered.status==='SUCCEEDED'&&delivered.delivery==='DELIVERED');
+ ok('reserved result cannot be acquired through user API',denied(await rpc('fenced_acquire',{...holder,project:delivered.checkpoint})));
+ const proof=await rpc('checkpoint_get',{project:delivered.checkpoint});ok('delivered checkpoint exact receipt hash',JSON.parse(proof.value).receipt_sha256===delivered.receipt_sha256);
+ ok('delivery retry no re-execution',(await pilotTick(c,{clock:()=>now+34000,fetcher:async()=>assert.fail('no network on replay')})).delivery==='DELIVERED');
+ const lifecycle=Object.entries(counts).filter(([k])=>k.startsWith('pilot_')||k==='runner_admission').reduce((x,[,v])=>({reads:x.reads+v.reads,writes:x.writes+v.writes,queries:x.queries+v.queries}),{reads:0,writes:0,queries:0});
+ ok('measured integrated fixture within provisional reservation',lifecycle.reads<=resource.d1_reads&&lifecycle.writes<=resource.d1_writes);
+ console.log('AGW14_METRICS='+JSON.stringify({counts,lifecycle,external_fixture_calls:fetch.requests.length+ff.requests.length,scope:'MCP handler with injected authenticated contexts; actual workerd D1; fixture GitHub and physical proof; not hosted'}));
+ console.log('AGW14_TOTAL='+pass);
+}finally{await mf?.dispose();rmSync(dir,{recursive:true,force:true});}
