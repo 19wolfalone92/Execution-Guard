@@ -39,6 +39,7 @@ import {privateFetch} from '../private.mjs';
 import {initializeFencedCheckpoint} from '../fenced-checkpoint.mjs';
 import * as W from '../writer-witness.mjs';
 import {initializePilotControl,pilotControlConfig,pilotTick} from '../pilot-control.mjs';
+import {initializeControlSchema} from '../control-schema.mjs';
 import {PREVIEW_HOST} from '../security.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const dir=mkdtempSync(join(tmpdir(),'agw14-'));
@@ -60,7 +61,7 @@ try{
  await connect();await raw.exec('CREATE TABLE eg_preview_identity(id INTEGER PRIMARY KEY,value TEXT NOT NULL);');
  await raw.exec("INSERT INTO eg_preview_identity VALUES(1,'execution-guard-preview-v1');");await kv.put('eg:preview:identity','execution-guard-preview-v1');
  ok('explicit fenced initialization',await initializeFencedCheckpoint(db));ok('idempotent initialization',await initializeFencedCheckpoint(db));
- await L.initializeCloudLedger(db);await initializePilotControl(db);
+ await L.initializeCloudLedger(db);await initializePilotControl(db);assert.ok((await initializeControlSchema(db)).ok);
  const limits=Object.fromEntries(Object.entries(resource).map(([k,v])=>[k,v*10]));
  for(const s of ['system',owner+'/'+project]){await L.configureCloudBudget(db,s,1,now+240000,limits);await L.configureCloudDailyBudget(db,s,1,L.cloudDayStart(now),now+240000,limits);}
  const permit={owner,project,logical_id:randomUUID(),attempt_id:randomUUID(),generation:1,authorization_revision:1,repository_id:rid,workflow_id:999,ref,head:policy.head,tree:policy.tree,operation:'fixed-arithmetic-v1',operation_fingerprint:L.fixedOperationFingerprint,deadline_ms:now+180000,budget_revision:1,resources:resource};

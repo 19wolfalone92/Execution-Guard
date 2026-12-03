@@ -27,15 +27,15 @@ const OP = 'fixed-arithmetic-v1';
 const FINGERPRINT = sha(JSON.stringify({operation:OP,input:[6,7]}));
 export const fixedOperationFingerprint = FINGERPRINT;
 const validPermit = p => exact(p,permitKeys) && ['owner','project','logical_id','attempt_id','head','tree'].every(k=>typeof p[k]==='string') && projectId.test(p.owner) && projectId.test(p.project) && uuid.test(p.logical_id) && uuid.test(p.attempt_id) && positive(p.generation) && positive(p.authorization_revision) && positive(p.repository_id) && positive(p.workflow_id) && typeof p.ref==='string' && /^[A-Za-z0-9][A-Za-z0-9_./-]{0,199}$/.test(p.ref) && !p.ref.includes('..') && !p.ref.includes('//') && hex40.test(p.head) && hex40.test(p.tree) && p.operation===OP && p.operation_fingerprint===FINGERPRINT && positive(p.deadline_ms) && positive(p.budget_revision) && vector(p.resources) && p.resources.slots===1 && p.resources.wall_ms>0 && p.resources.cpu_ms>0 && p.resources.memory_mib>0 && p.resources.disk_mib>0 && p.resources.processes>0 && p.resources.result_bytes>=2 && p.resources.github_requests>0 && p.resources.d1_reads>0 && p.resources.d1_writes>0 && p.resources.artifact_bytes===0 && p.resources.cost_microusd===0;
-const schema = [
+export const LEDGER_DDL = Object.freeze([
 `CREATE TABLE IF NOT EXISTS eg_cloud_budget (scope TEXT PRIMARY KEY,revision INTEGER NOT NULL,valid_until INTEGER NOT NULL,limits_json TEXT NOT NULL CHECK(json_valid(limits_json)))`,
 `CREATE TABLE IF NOT EXISTS eg_cloud_authorization (owner TEXT NOT NULL,project TEXT NOT NULL,logical_id TEXT NOT NULL,generation INTEGER NOT NULL,attempt_id TEXT NOT NULL UNIQUE,fence TEXT NOT NULL UNIQUE,revision INTEGER NOT NULL,deadline INTEGER NOT NULL,revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),PRIMARY KEY(owner,project,logical_id,generation))`,
 `CREATE TABLE IF NOT EXISTS eg_cloud_attempt (attempt_id TEXT PRIMARY KEY,owner TEXT NOT NULL,project TEXT NOT NULL,logical_id TEXT NOT NULL,generation INTEGER NOT NULL,authorization_revision INTEGER NOT NULL,fence TEXT NOT NULL UNIQUE,permit_json TEXT NOT NULL,resources_json TEXT NOT NULL,deadline INTEGER NOT NULL,state TEXT NOT NULL,version INTEGER NOT NULL,run_id INTEGER UNIQUE,run_attempt INTEGER,observed_conclusion TEXT,dispatch_http_status INTEGER,dispatch_run_hint INTEGER,delivery_state TEXT NOT NULL DEFAULT 'NOT_CLAIMED',consumed INTEGER NOT NULL DEFAULT 0,slot_released INTEGER NOT NULL DEFAULT 0,cancel_requested INTEGER NOT NULL DEFAULT 0,execution_claimed INTEGER NOT NULL DEFAULT 0,quarantined INTEGER NOT NULL DEFAULT 0,receipt_json TEXT,receipt_sha256 TEXT,terminal_scope TEXT,UNIQUE(owner,project,logical_id,generation),CHECK(consumed IN (0,1)),CHECK(slot_released IN (0,1)),CHECK(cancel_requested IN (0,1)),CHECK(execution_claimed IN (0,1)),CHECK(quarantined IN (0,1)))`,
 // The existing UNIQUE(owner,project,logical_id,generation) autoindex is sufficient.
 // Do not drop a legacy index during initialization or change existing storage.
-];
+]);
 const prep = (db,sql,args=[])=>db.prepare(sql).bind(...args);
-export async function initializeCloudLedger(db){for(const sql of schema) await prep(db,sql).run();return initializeCloudAccounting(db);}
+export async function initializeCloudLedger(db){for(const sql of LEDGER_DDL) await prep(db,sql).run();return initializeCloudAccounting(db);}
 // Trusted operator configuration only; never inferred from eg:write or a client request.
 // A revision may tighten or extend a limit only after external billing reconciliation.
 export async function configureCloudBudget(db,scope,revision,validUntil,limits){

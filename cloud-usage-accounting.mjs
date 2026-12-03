@@ -22,17 +22,18 @@ const checkRelease=[0,1].map(kind=>"SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM eg
 const fixtures=[0,1,2,3].map(kind=>"SELECT "+scopeExpr(kind,'a')+" AS scope,"+C.map(k=>contribution(k,kind,'a')+" AS "+k).join(',')+" FROM eg_cloud_attempt a").join(' UNION ALL ');
 const sums=C.map(k=>"SUM("+k+") AS "+k).join(',');
 const reference="WITH contributions AS ("+fixtures+"), totals AS (SELECT scope,"+sums+" FROM contributions GROUP BY scope) ";
-export async function initializeCloudAccounting(db){
- for(const s of [
+export const USAGE_DDL=Object.freeze([
  schema,
  "CREATE TRIGGER IF NOT EXISTS eg_cloud_usage_validate BEFORE INSERT ON eg_cloud_attempt BEGIN SELECT CASE WHEN NOT json_valid(NEW.resources_json) OR "+types+" THEN RAISE(ABORT,'usage_invalid_resources') END; END",
  "CREATE TRIGGER IF NOT EXISTS eg_cloud_usage_immutable BEFORE UPDATE ON eg_cloud_attempt WHEN NEW.owner IS NOT OLD.owner OR NEW.project IS NOT OLD.project OR NEW.attempt_id IS NOT OLD.attempt_id OR NEW.logical_id IS NOT OLD.logical_id OR NEW.generation IS NOT OLD.generation OR NEW.authorization_revision IS NOT OLD.authorization_revision OR NEW.fence IS NOT OLD.fence OR NEW.permit_json IS NOT OLD.permit_json OR NEW.resources_json IS NOT OLD.resources_json OR NEW.deadline IS NOT OLD.deadline OR NEW.slot_released<OLD.slot_released BEGIN SELECT RAISE(ABORT,'usage_immutable_history'); END",
  "CREATE TRIGGER IF NOT EXISTS eg_cloud_usage_no_delete BEFORE DELETE ON eg_cloud_attempt BEGIN SELECT RAISE(ABORT,'usage_history_delete_denied'); END",
  "CREATE TRIGGER IF NOT EXISTS eg_cloud_usage_insert AFTER INSERT ON eg_cloud_attempt WHEN "+hasReady+" BEGIN "+insertTrigger+" END",
  "CREATE TRIGGER IF NOT EXISTS eg_cloud_usage_release AFTER UPDATE OF slot_released ON eg_cloud_attempt WHEN OLD.slot_released=0 AND NEW.slot_released=1 AND "+hasReady+" BEGIN "+checkRelease+" END",
+ ]);
+export async function initializeCloudAccounting(db){
+ for(const s of USAGE_DDL)await sql(db,s).run();
  // No unbounded scan or migration on the normal initialization path.
- "INSERT INTO eg_cloud_usage(scope,"+columns+") SELECT '"+ready+"',"+zero+" WHERE NOT EXISTS(SELECT 1 FROM eg_cloud_attempt LIMIT 1) AND NOT EXISTS(SELECT 1 FROM eg_cloud_usage LIMIT 1) ON CONFLICT DO NOTHING"
- ])await sql(db,s).run();
+ await sql(db,"INSERT INTO eg_cloud_usage(scope,"+columns+") SELECT '"+ready+"',"+zero+" WHERE NOT EXISTS(SELECT 1 FROM eg_cloud_attempt LIMIT 1) AND NOT EXISTS(SELECT 1 FROM eg_cloud_usage LIMIT 1) ON CONFLICT DO NOTHING").run();
  return !!await sql(db,"SELECT scope FROM eg_cloud_usage WHERE scope='"+ready+"'").first();
 }
 // Only an authenticated maintenance caller with independently confirmed budget,

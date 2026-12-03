@@ -15,14 +15,13 @@ const args=(k,now)=>[k.owner,k.project,k.executor,k.task,k.lease_id,k.generation
 const holder=k=>scope(k)&&label(k.executor)&&label(k.task)&&label(k.lease_id)&&safe(k.generation)&&k.generation>0&&hex(k.expected_head)&&safe(k.expected_revision);
 // Journal locks the project across lease expiry. No reacquire until
 // authoritative reconciliation, not merely an old HEAD or timeout.
-export async function initializeGitIntent(db){
- for(const sql of [
+export const GIT_DDL=Object.freeze([
  "CREATE TABLE IF NOT EXISTS eg_git_intent(owner TEXT NOT NULL,project TEXT NOT NULL,operation_id TEXT NOT NULL,executor TEXT NOT NULL,task TEXT NOT NULL,lease_id TEXT NOT NULL,generation INTEGER NOT NULL,expected_head TEXT NOT NULL,expected_revision INTEGER NOT NULL,target_head TEXT NOT NULL,target_tree TEXT NOT NULL,repository_node TEXT NOT NULL,state TEXT NOT NULL,version INTEGER NOT NULL,receipt_json TEXT,receipt_sha256 TEXT,PRIMARY KEY(owner,project,operation_id))",
  "CREATE UNIQUE INDEX IF NOT EXISTS eg_git_one_pending ON eg_git_intent(owner,project) WHERE state NOT IN ('ABORTED_UNSENT','RECONCILED')",
  "CREATE TRIGGER IF NOT EXISTS eg_git_writer_hold BEFORE UPDATE ON eg_writer_lease WHEN NEW.generation<>OLD.generation OR NEW.event='commit' BEGIN SELECT CASE WHEN EXISTS(SELECT 1 FROM eg_git_intent j WHERE j.owner=OLD.owner AND j.project=OLD.project AND j.state NOT IN ('ABORTED_UNSENT','RECONCILED') AND NOT (j.state='APPLIED_OBSERVED' AND NEW.generation=OLD.generation AND NEW.event='commit' AND NEW.head=j.target_head AND NEW.revision=j.expected_revision+1 AND NEW.last_delivery=j.operation_id AND NEW.last_payload=j.receipt_json AND NEW.last_digest=j.receipt_sha256)) THEN RAISE(ABORT,'external_intent_unresolved') END; END",
  "CREATE TRIGGER IF NOT EXISTS eg_git_reconciled AFTER UPDATE ON eg_writer_lease WHEN NEW.event='commit' AND NEW.last_delivery IS NOT OLD.last_delivery BEGIN UPDATE eg_git_intent SET state='RECONCILED',version=version+1 WHERE owner=NEW.owner AND project=NEW.project AND operation_id=NEW.last_delivery AND state='APPLIED_OBSERVED' AND target_head=NEW.head AND receipt_sha256=NEW.last_digest; END"
- ])await prep(db,sql).run();
-}
+ ]);
+export async function initializeGitIntent(db){for(const sql of GIT_DDL)await prep(db,sql).run();}
 export async function prepareGitIntent(db,k,op,policy,now){
  if(!holder(k)||!label(op)||!safe(now)||policy?.repo!==repo||policy.repository_id!==repoId||policy.ref!==ref||typeof policy.repository_node!=='string'||!/^[a-zA-Z0-9_=-]{1,128}$/.test(policy.repository_node)||!hex(policy.target_head)||!hex(policy.target_tree)||policy.target_head===k.expected_head||policy.expected_head!==k.expected_head||policy.approved!==true)return null;
  const r=await prep(db,"INSERT INTO eg_git_intent(owner,project,operation_id,executor,task,lease_id,generation,expected_head,expected_revision,target_head,target_tree,repository_node,state,version) SELECT w.owner,w.project,?,w.executor,w.task,w.lease_id,w.generation,w.head,w.revision,?,?,?,'PREPARED',1 FROM eg_writer_lease w WHERE "+held+" ON CONFLICT DO NOTHING RETURNING *",[op,policy.target_head,policy.target_tree,policy.repository_node,...args(k,now)]).first();

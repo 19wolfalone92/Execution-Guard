@@ -11,16 +11,15 @@ const key=x=>x&&name(x.owner)&&name(x.project);
 const identity=x=>key(x)&&name(x.executor)&&name(x.task)&&name(x.lease_id)&&num(x.generation)&&x.generation>0&&head(x.expected_head)&&num(x.expected_revision);
 const prep=(db,sql,args=[])=>db.prepare(sql).bind(...args);
 const select=(db,k)=>prep(db,'SELECT * FROM eg_writer_lease WHERE owner=? AND project=?',[k.owner,k.project]).first();
-export async function initializeWriterWitness(db){
- for(const sql of [
+export const WRITER_DDL=Object.freeze([
  "CREATE TABLE IF NOT EXISTS eg_writer_lease(owner TEXT NOT NULL,project TEXT NOT NULL,head TEXT NOT NULL,revision INTEGER NOT NULL,generation INTEGER NOT NULL DEFAULT 0,executor TEXT,task TEXT,lease_id TEXT,expires INTEGER NOT NULL DEFAULT 0,revoked INTEGER NOT NULL DEFAULT 1,event TEXT NOT NULL,last_delivery TEXT,last_payload TEXT,last_digest TEXT,PRIMARY KEY(owner,project))",
  "CREATE TABLE IF NOT EXISTS eg_writer_audit(seq INTEGER PRIMARY KEY,owner TEXT NOT NULL,project TEXT NOT NULL,generation INTEGER NOT NULL,revision INTEGER NOT NULL,executor TEXT,task TEXT,lease_id TEXT,expires INTEGER NOT NULL,revoked INTEGER NOT NULL,event TEXT NOT NULL,head TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS eg_writer_receipt(owner TEXT NOT NULL,project TEXT NOT NULL,delivery TEXT NOT NULL,generation INTEGER NOT NULL,executor TEXT NOT NULL,task TEXT NOT NULL,lease_id TEXT NOT NULL,previous_head TEXT NOT NULL,previous_revision INTEGER NOT NULL,head TEXT NOT NULL,revision INTEGER NOT NULL,payload TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(owner,project,delivery))",
  "CREATE TRIGGER IF NOT EXISTS eg_writer_audit_insert AFTER INSERT ON eg_writer_lease BEGIN INSERT INTO eg_writer_audit(owner,project,generation,revision,executor,task,lease_id,expires,revoked,event,head) VALUES(NEW.owner,NEW.project,NEW.generation,NEW.revision,NEW.executor,NEW.task,NEW.lease_id,NEW.expires,NEW.revoked,NEW.event,NEW.head); END",
  "CREATE TRIGGER IF NOT EXISTS eg_writer_audit_update AFTER UPDATE ON eg_writer_lease BEGIN INSERT INTO eg_writer_audit(owner,project,generation,revision,executor,task,lease_id,expires,revoked,event,head) VALUES(NEW.owner,NEW.project,NEW.generation,NEW.revision,NEW.executor,NEW.task,NEW.lease_id,NEW.expires,NEW.revoked,NEW.event,NEW.head); END",
  "CREATE TRIGGER IF NOT EXISTS eg_writer_delivery AFTER UPDATE ON eg_writer_lease WHEN NEW.last_delivery IS NOT OLD.last_delivery AND NEW.event='commit' BEGIN INSERT INTO eg_writer_receipt VALUES(NEW.owner,NEW.project,NEW.last_delivery,NEW.generation,NEW.executor,NEW.task,NEW.lease_id,OLD.head,OLD.revision,NEW.head,NEW.revision,NEW.last_payload,NEW.last_digest); END"
- ])await prep(db,sql).run();
-}
+ ]);
+export async function initializeWriterWitness(db){for(const sql of WRITER_DDL)await prep(db,sql).run();}
 // Initial identity is trusted reconciliation, not a way to reset an existing row.
 export async function provisionWriter(db,k,expectedHead,revision){
  if(!key(k)||!head(expectedHead)||!num(revision))throw Error('invalid_scope');

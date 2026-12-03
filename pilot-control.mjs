@@ -6,10 +6,11 @@ import * as L from './cloud-dispatch-ledger.mjs';
 import {dispatchPilotOnce,observePilotRun,validPilotControlPermit} from './cloud-machine-pilot.mjs';
 import {previewStorageReady} from './security.mjs';
 import {fencedCall} from './fenced-checkpoint.mjs';
+import {TICK_DDL,verifyControlSchema} from './control-schema.mjs';
 const owner='336868992',project='execution-guard-admin-gateway';
 const prep=(db,sql,args=[])=>db.prepare(sql).bind(...args);
 export async function initializePilotControl(db){
- await prep(db,"CREATE TABLE IF NOT EXISTS eg_pilot_tick(attempt_id TEXT PRIMARY KEY, ticks INTEGER NOT NULL DEFAULT 0,next_poll INTEGER NOT NULL DEFAULT 0,protective_ticks INTEGER NOT NULL DEFAULT 0)").run();
+ await prep(db,TICK_DDL).run();
 }
 export async function pilotControlConfig(env){
  if(env?.EG_ENVIRONMENT!=='preview'||env.EG_AGW14_CONTROL_ENABLED!=='true'||env.EG_AGW9_ADMISSION_ENABLED!=='true'||env.EG_OWNER_GITHUB_ID!==owner||!await previewStorageReady(env))return null;
@@ -19,7 +20,8 @@ export async function pilotControlConfig(env){
   if(permit.owner!==owner||permit.project!==project||permit.head!==env.EG_RELEASE_SHA||!validPilotControlPermit(permit,policy))return null;
   const app={app_id:Number(env.EG_AGW14_APP_ID),installation_id:Number(env.EG_AGW14_INSTALLATION_ID),private_key_pem:env.EG_AGW14_APP_PRIVATE_KEY};
   if(typeof env.DB?.withSession!=='function')return null;
-  return {db:env.DB.withSession('first-primary'),permit,policy,app};
+  const db=env.DB.withSession('first-primary');if(!(await verifyControlSchema(db)).ok)return null;
+  return {db,permit,policy,app};
  }catch{return null;}
 }
 const view=a=>a?{status:a.state,attempt_id:a.attempt_id,generation:a.generation,version:a.version,run_id:a.run_id,consumed:!!a.consumed,execution_claimed:!!a.execution_claimed,slot_released:!!a.slot_released,receipt_sha256:a.receipt_sha256}: {status:'NOT_SUBMITTED'};
