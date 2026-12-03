@@ -1,12 +1,14 @@
 // AGW9 candidate. Separate machine transport and runner admission; no production
 // activation, no token obtained from ChatGPT, no arbitrary repository or operation.
-import {createPrivateKey, sign} from 'node:crypto';
+import {createPrivateKey, sign, createHash} from 'node:crypto';
+import {verifyControlSchema} from './control-schema.mjs';
 import {USAGE_READY_SQL} from './cloud-usage-accounting.mjs';
 import {claimDispatchOnce, recordDispatchResponse, readCloudAttempt, reconcileCloudRun,
   claimCloudExecutionOnce, correlationTitle, fixedOperationFingerprint, cloudDailyBindings, cloudDayStart} from './cloud-dispatch-ledger.mjs';
 const REPO='19wolfalone92/Execution-Guard', REPO_ID=1471469300, OWNER_ID='336868992';
 const REF='feature/administrative-gateway-agw1-20261202';
 const WORKFLOW='.github/workflows/cloud-machine-pilot.yml';
+export const PILOT_WORKFLOW_BLOB='309897dc9033bf0a1e11a9ef8d0fb8aa8c7d1503';
 const PROJECT='execution-guard-admin-gateway';
 const ISSUER='https://token.actions.githubusercontent.com';
 const JWKS=ISSUER+'/.well-known/jwks';
@@ -19,8 +21,8 @@ const exact=(x,keys)=>object(x)&&Object.keys(x).length===keys.length&&keys.every
 const validPolicy=p=>exact(p,['head','tree','workflow_id','actor_id','approved_until_ms','billing_verified_until_ms'])&&typeof p.head==='string'&&hex40.test(p.head)&&typeof p.tree==='string'&&hex40.test(p.tree)&&integer(p.workflow_id)&&typeof p.actor_id==='string'&&/^[1-9][0-9]{0,15}$/.test(p.actor_id)&&p.actor_id!==OWNER_ID&&integer(p.approved_until_ms)&&integer(p.billing_verified_until_ms);
 const validBody=b=>exact(b,['attempt_id','generation','fence','run_id'])&&typeof b.attempt_id==='string'&&uuid.test(b.attempt_id)&&integer(b.generation)&&typeof b.fence==='string'&&hex64.test(b.fence)&&integer(b.run_id);
 const validClock=(p,now)=>validPolicy(p)&&integer(now)&&p.approved_until_ms>now&&p.billing_verified_until_ms>now;
-const permitMatches=(a,p,now)=>a&&validClock(p,now)&&a.owner===OWNER_ID&&a.project===PROJECT&&a.permit?.repository_id===REPO_ID&&a.permit?.workflow_id===p.workflow_id&&a.permit?.ref===REF&&a.permit?.head===p.head&&a.permit?.tree===p.tree&&a.permit?.operation==='fixed-arithmetic-v1'&&a.permit?.operation_fingerprint===fixedOperationFingerprint&&a.deadline>now&&a.deadline<=Math.min(p.approved_until_ms,p.billing_verified_until_ms)&&a.resources?.cost_microusd===0&&a.resources?.artifact_bytes===0&&a.resources?.github_requests>=16&&a.resources?.wall_ms>=120000&&a.daily_start===cloudDayStart(now)&&a.resources?.d1_writes>=48&&a.resources?.d1_reads>=1024;
-export function validPilotControlPermit(p,policy,now){return !!p&&validPolicy(policy)&&p.owner===OWNER_ID&&p.project===PROJECT&&p.repository_id===REPO_ID&&p.workflow_id===policy.workflow_id&&p.ref===REF&&p.head===policy.head&&p.tree===policy.tree&&p.operation==='fixed-arithmetic-v1'&&p.operation_fingerprint===fixedOperationFingerprint&&p.resources?.d1_writes>=128&&p.resources?.d1_reads>=4096&&p.resources?.github_requests>=40&&p.resources?.cost_microusd===0&&p.resources?.artifact_bytes===0&&(now===undefined||validClock(policy,now)&&p.deadline_ms>now&&p.deadline_ms<=Math.min(policy.approved_until_ms,policy.billing_verified_until_ms));}
+const permitMatches=(a,p,now)=>a&&validClock(p,now)&&a.owner===OWNER_ID&&a.project===PROJECT&&a.permit?.repository_id===REPO_ID&&a.permit?.workflow_id===p.workflow_id&&a.permit?.ref===REF&&a.permit?.head===p.head&&a.permit?.tree===p.tree&&a.permit?.operation==='fixed-arithmetic-v1'&&a.permit?.operation_fingerprint===fixedOperationFingerprint&&a.deadline>now&&a.deadline<=Math.min(p.approved_until_ms,p.billing_verified_until_ms)&&a.resources?.cost_microusd===0&&a.resources?.artifact_bytes===0&&a.resources?.github_requests>=80&&a.resources?.wall_ms>=120000&&a.daily_start===cloudDayStart(now)&&a.resources?.d1_writes>=128&&a.resources?.d1_reads>=4096;
+export function validPilotControlPermit(p,policy,now){return !!p&&validPolicy(policy)&&p.owner===OWNER_ID&&p.project===PROJECT&&p.repository_id===REPO_ID&&p.workflow_id===policy.workflow_id&&p.ref===REF&&p.head===policy.head&&p.tree===policy.tree&&p.operation==='fixed-arithmetic-v1'&&p.operation_fingerprint===fixedOperationFingerprint&&p.resources?.d1_writes>=128&&p.resources?.d1_reads>=4096&&p.resources?.github_requests>=80&&p.resources?.cost_microusd===0&&p.resources?.artifact_bytes===0&&(now===undefined||validClock(policy,now)&&p.deadline_ms>now&&p.deadline_ms<=Math.min(policy.approved_until_ms,policy.billing_verified_until_ms));}
 export const pilotAudience=(b)=>'https://execution-guard.invalid/agw9/'+b.attempt_id+'/'+b.generation+'/'+b.fence;
 // Explicit manual redirects for pre-2026-12-22 workerd compatibility; every
 // consumer rejects all 3xx without following Location. No secrets
@@ -112,7 +114,8 @@ export async function dispatchPilotOnce(db,attempt,policy,app,{clock=Date.now,fe
   const ref=(await getJSON(fetcher,API+'/branches/'+encodeURIComponent(REF),token)).data;
   const commit=(await getJSON(fetcher,API+'/git/commits/'+policy.head,token)).data;
   const registered=(await getJSON(fetcher,API+'/contents/'+WORKFLOW+'?ref=main',token)).data;
-  if(repo.id!==REPO_ID||repo.full_name!==REPO||repo.private!==false||repo.default_branch!=='main'||workflow.id!==policy.workflow_id||workflow.path!==WORKFLOW||workflow.state!=='active'||ref.commit?.sha!==policy.head||commit.sha!==policy.head||commit.tree?.sha!==policy.tree||registered.type!=='file'||registered.path!==WORKFLOW)return {status:'RECOVERY_PENDING'};
+  const candidate=(await getJSON(fetcher,API+'/contents/'+WORKFLOW+'?ref='+policy.head,token)).data;
+  if(repo.id!==REPO_ID||repo.full_name!==REPO||repo.private!==false||repo.default_branch!=='main'||workflow.id!==policy.workflow_id||workflow.path!==WORKFLOW||workflow.state!=='active'||ref.commit?.sha!==policy.head||commit.sha!==policy.head||commit.tree?.sha!==policy.tree||registered.type!=='file'||registered.path!==WORKFLOW||registered.sha!==PILOT_WORKFLOW_BLOB||candidate.type!=='file'||candidate.path!==WORKFLOW||candidate.sha!==PILOT_WORKFLOW_BLOB)return {status:'RECOVERY_PENDING'};
   // Recheck local authorization/budget immediately before POST; cancellation or
   // revocation can race an external request. The runner must still pass admission.
   const latest=await readCloudAttempt(db,OWNER_ID,PROJECT,a.attempt_id);
@@ -146,6 +149,63 @@ export async function observePilotRun(db,a,policy,{fetcher=platformFetch}={}){
  return reconcileCloudRun(db,a,observations,{complete:true});
  }catch{return null;}
 }
+
+// Read-only independent platform observation. A GitHub terminal job is NOT
+// evidence of physical containment. Only the existing fixed workflow qualifies.
+// No token is forwarded to the one explicitly approved download host.
+const digest=s=>createHash('sha256').update(s).digest('hex');
+const stepName='Authenticated admission then fixed operation';
+const logHost=h=>typeof h==='string'&&h.length<=253&&/^[a-z0-9][a-z0-9.-]*\.(?:actions\.githubusercontent\.com|blob\.core\.windows\.net)$/.test(h)&&!h.includes('..');
+async function boundedLog(r,max=131072){
+ if(r.status!==200||!r.body)throw Error('log_unavailable');
+ const reader=r.body.getReader(), chunks=[];let total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max)throw Error('log_limit');chunks.push(value);}}
+ finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+ const bytes=new Uint8Array(total);let n=0;for(const c of chunks){bytes.set(c,n);n+=c.byteLength;}
+ return {text:new TextDecoder('utf-8',{fatal:true}).decode(bytes),sha256:digest(bytes),bytes:total};
+}
+const jobView=(j,a)=> {
+ if(!j||!integer(j.id)||j.run_id!==a.run_id||j.head_sha!==a.permit.head||j.head_branch!==REF||j.workflow_name!=='Cloud machine pilot'||j.name!=='pilot'||j.status!=='completed'||j.conclusion!==a.observed_conclusion||!Array.isArray(j.labels)||j.labels.length!==1||j.labels[0]!=='ubuntu-latest'||!Array.isArray(j.steps)||j.steps.length>4||j.steps.length<1)return null;
+ const steps=j.steps.map(x=>({number:x.number,name:x.name,status:x.status,conclusion:x.conclusion}));
+ if(new Set(steps.map(x=>x.number)).size!==steps.length||steps.some(x=>!integer(x.number)||!['Set up job','Complete job',stepName].includes(x.name)||x.status!=='completed'||!['success','failure','cancelled','skipped'].includes(x.conclusion))||steps.filter(x=>x.name===stepName).length!==1)return null;
+ if(j.conclusion==='success'&&steps.some(x=>x.conclusion!=='success'))return null;
+ const start=Date.parse(j.started_at),end=Date.parse(j.completed_at);
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<start||end-start>300000)return null;
+ return {id:j.id,run_id:j.run_id,head_sha:j.head_sha,head_branch:j.head_branch,workflow_name:j.workflow_name,name:j.name,status:j.status,conclusion:j.conclusion,labels:j.labels,steps,started_at:j.started_at,completed_at:j.completed_at};
+};
+export async function verifyPilotPlatform(a,policy,{fetcher=platformFetch,approvedLogHost}={}){
+ if(!a?.consumed||a.quarantined||a.state!=='TERMINATION_PENDING'||!integer(a.run_id)||!validPolicy(policy)||a.owner!==OWNER_ID||a.project!==PROJECT||a.permit.head!==policy.head||a.permit.tree!==policy.tree||a.permit.workflow_id!==policy.workflow_id||!['success','failure','cancelled'].includes(a.observed_conclusion)||!logHost(approvedLogHost))return null;
+ try{
+  const actual=(await getJSON(fetcher,API+'/actions/runs/'+a.run_id)).data;
+  const run=normalized(actual,a,policy);
+  if(run.id!==a.run_id||run.repository_id!==REPO_ID||run.workflow_id!==policy.workflow_id||run.run_attempt!==1||run.event!=='workflow_dispatch'||run.head_branch!==REF||run.head_sha!==policy.head||run.display_title!==correlationTitle(a)||run.status!=='completed'||run.conclusion!==a.observed_conclusion)return null;
+  const commit=(await getJSON(fetcher,API+'/git/commits/'+policy.head)).data;
+  if(commit.sha!==policy.head||commit.tree?.sha!==policy.tree)return null;
+  const list=await getJSON(fetcher,API+'/actions/runs/'+a.run_id+'/attempts/1/jobs?per_page=10');
+  if(list.data.total_count!==1||!Array.isArray(list.data.jobs)||list.data.jobs.length!==1||/rel="next"/.test(list.link))return null;
+  const j=jobView(list.data.jobs[0],a);if(!j)return null;
+  const direct=jobView((await getJSON(fetcher,API+'/actions/jobs/'+j.id)).data,a);
+  if(!direct||JSON.stringify(j)!==JSON.stringify(direct))return null;
+  const response=await fetcher(API+'/actions/jobs/'+j.id+'/logs',{method:'GET',headers:baseHeaders,redirect:'manual',signal:AbortSignal.timeout(10000)});
+  let log;
+  if(response.status===302){
+   const raw=response.headers.get('Location');await response.body?.cancel().catch(()=>{});
+   if(!raw||raw.length>8192)return null;const loc=new URL(raw);
+   if(loc.protocol!=='https:'||loc.hostname!==approvedLogHost||loc.username||loc.password||loc.port||loc.hash)return null;
+   // Signed URL is never logged, persisted or returned.
+   log=await boundedLog(await fetcher(loc.toString(),{method:'GET',headers:{Accept:'text/plain'},redirect:'manual',signal:AbortSignal.timeout(10000)}));
+  }else if(response.status===200)log=await boundedLog(response);
+  else return null;
+  const markers=log.text.split(/\r?\n/).map(x=>/^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z )?EG_AGW9_FIXED_OUTPUT_SHA256=([a-f0-9]{64})$/.exec(x)).filter(Boolean);
+  if(markers.length>1||markers.some(x=>x[1]!==digest('42')))return null;
+  if(run.conclusion==='success'&&(a.execution_claimed!==1||markers.length!==1))return null;
+  const output=markers.length===1?markers[0][1]:digest('');
+  const evidence=JSON.stringify({attempt_id:a.attempt_id,generation:a.generation,fence:a.fence,run,job:j,git_tree:policy.tree,workflow_blob:PILOT_WORKFLOW_BLOB,log_sha256:log.sha256,log_bytes:log.bytes,output_sha256:output,scope:'platform_terminal_only'});
+  if(Buffer.byteLength(evidence)>8192)return null;
+  return {evidence,proof:{run,conclusion:run.conclusion,platform_terminal:true,physical_termination:false,verification_scope:'platform_terminal_only',output_sha256:output,evidence_sha256:digest(evidence)}};
+ }catch{return null;}
+}
+
 // Runner admission does not infer a run from a JWT alone. It independently
 // correlates a complete, bounded list, then rechecks the exact run and commit.
 export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetcher=platformFetch,storageReady=async()=>false,trace=()=>{}}={}){
@@ -191,19 +251,24 @@ export async function admitPilotRunner(db,body,token,policy,{clock=Date.now,fetc
 // No raw error, token or response from GitHub is returned or logged.
 export async function pilotAdmissionRoute(request,env,{origin,storageReady,fetcher=platformFetch,clock=Date.now}={}){
  const deny=(status=403)=>Response.json({admitted:false},{status,headers:{'Cache-Control':'no-store'}});
- if(env?.EG_ENVIRONMENT!=='preview'||env?.EG_OWNER_GITHUB_ID!==OWNER_ID||env?.EG_AGW9_ADMISSION_ENABLED!=='true'||!origin||new URL(request.url).origin!==origin||new URL(request.url).pathname!=='/qualification/agw9/admit')return deny(404);
+ if(env?.EG_ENVIRONMENT!=='preview'||env?.EG_OWNER_GITHUB_ID!==OWNER_ID||env?.EG_AGW14_CONTROL_ENABLED!=='true'||env?.EG_AGW9_ADMISSION_ENABLED!=='true'||!origin||new URL(request.url).origin!==origin||new URL(request.url).pathname!=='/qualification/agw9/admit')return deny(404);
  if(request.method!=='POST'||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return deny(405);
  try{
   const authorization=request.headers.get('Authorization')||'';
   const trace=env.EG_AGW9_QUALIFICATION_TRACE==='true'?code=>console.info('AGW9_TRACE '+code):()=>{};
   trace('preview_route');
   if(!authorization.startsWith('Bearer ')||authorization.length>16400||typeof env.EG_AGW9_POLICY_JSON!=='string'||env.EG_AGW9_POLICY_JSON.length>2048)return deny();
-  const policy=JSON.parse(env.EG_AGW9_POLICY_JSON);if(!validClock(policy,clock()))return deny();
+  const policy=JSON.parse(env.EG_AGW9_POLICY_JSON);if(!validClock(policy,clock())||env.EG_RELEASE_SHA!==policy.head||typeof env.EG_AGW14_PERMIT_JSON!=='string'||env.EG_AGW14_PERMIT_JSON.length>4096)return deny();
+  const permit=JSON.parse(env.EG_AGW14_PERMIT_JSON);if(!validPilotControlPermit(permit,policy,clock()))return deny();
   const body=await boundedJSON(new Response(request.body),1024);
+  const sorted=x=>Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]]));
+  const exactFence=digest(JSON.stringify(sorted({...permit,resources:sorted(permit.resources)})));
+  if(!validBody(body)||body.attempt_id!==permit.attempt_id||body.generation!==permit.generation||body.fence!==exactFence)return deny();
   trace('request_parsed');
   if(typeof env.DB?.withSession!=='function'){trace('session_unavailable');return deny();}
   const db=env.DB.withSession('first-primary');trace('session_ready');
-  const ok=await admitPilotRunner(db,body,authorization.slice(7),policy,{clock,fetcher,storageReady,trace});
+  // Only after verified JWT: a public unauthenticated request cannot force a D1 catalog scan.
+  const ok=await admitPilotRunner(db,body,authorization.slice(7),policy,{clock,fetcher,storageReady:async()=>!!storageReady&&await storageReady()&&(await verifyControlSchema(db)).ok,trace});
   return ok?Response.json({admitted:true},{headers:{'Cache-Control':'no-store'}}):deny();
  }catch{return deny();}
 }

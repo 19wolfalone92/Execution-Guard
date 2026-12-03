@@ -1,6 +1,6 @@
 import { OUTPUT_SCHEMAS, structuredResult } from "./administrative-output.mjs";
 import {protectedProject,pilotResultProject,fencedCall} from "./fenced-checkpoint.mjs";
-import {pilotControlConfig,pilotSubmit,pilotStatus,pilotCancel} from "./pilot-control.mjs";
+import {pilotControlConfig,pilotSubmit,pilotStatus,pilotCancel,pilotTick} from "./pilot-control.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { administrativeTools, canonicalAdminName, handleAdministrative } from "./administrative.mjs";
 import { isOwner, READ, WRITE, authHost, PREVIEW_HOST, previewStorageReady } from "./security.mjs";
@@ -80,7 +80,8 @@ const fencedTools=[
  def("fenced_commit","Atomically commit a protected checkpoint using the exact lease and operation ID.",{...leaseFields,operation_id:{type:"string",minLength:1,maxLength:64},value:{type:"string",maxLength:4096}},[...Object.keys(leaseFields),"operation_id","value"],true),
  def("pilot_submit","Submit only the separately preauthorized fixed preview pilot.",{},[],true),
  def("pilot_status","Read fixed preview pilot status.",{},[]),
- def("pilot_cancel","Request cancellation; no claim of external process termination.",{},[],true)
+ def("pilot_cancel","Request cancellation; no claim of external process termination.",{},[],true),
+ def("pilot_tick","Owner-authorized bounded manual tick of the preauthorized preview pilot. Not autonomous Cron.",{},[],true)
 ];
 const fencedNames=new Set(fencedTools.map(x=>x.name));
 function json(value, status=200) { return Response.json(value,{status,headers:{"Cache-Control":"no-store"}}); }
@@ -195,7 +196,7 @@ export async function privateFetch(request,env,ctx) {
         return result(r,r.status==="DENIED");
       }
       const c=await pilotControlConfig(env);if(!c)return result({status:"DENIED"},true);
-      const r=await ({pilot_submit:pilotSubmit,pilot_status:pilotStatus,pilot_cancel:pilotCancel}[name])(c);
+      const r=await ({pilot_submit:pilotSubmit,pilot_status:pilotStatus,pilot_cancel:pilotCancel,pilot_tick:pilotTick}[name])(c);
       return result(r,r.status==="DENIED"||r.outcome==="DENIED");
     }catch{return result({error:"protected_storage_or_control_error"},true);}
   }

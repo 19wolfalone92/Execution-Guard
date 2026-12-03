@@ -511,3 +511,36 @@ jobs:
           set -eu
           npx --no-install wrangler deploy --dry-run --outdir .agw9-build
           node qualification/agw9-workerd.mjs
+
+  verifier-agw15:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '1bbfe27450497205a94e34c0e223bd9f39b6e5d4' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and new verifier qualification
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = '1bbfe27450497205a94e34c0e223bd9f39b6e5d4'
+          printf 'AGW15_VERIFIER_HEAD=%s\nAGW15_VERIFIER_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum cloud-machine-pilot.mjs pilot-control.mjs control-schema.mjs private.mjs qualification/agw15-verifier.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          node qualification/agw15-verifier.mjs
+          node qualification/agw15-schema.mjs
+          node qualification/agw14-control.mjs
+          npm test
+      - name: Bundle and authenticated workerd regression
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs

@@ -3,7 +3,7 @@
 // production scheduler activation. Existing preview has no platform Cron.
 import {createHash} from 'node:crypto';
 import * as L from './cloud-dispatch-ledger.mjs';
-import {dispatchPilotOnce,observePilotRun,validPilotControlPermit} from './cloud-machine-pilot.mjs';
+import {dispatchPilotOnce,observePilotRun,validPilotControlPermit,verifyPilotPlatform} from './cloud-machine-pilot.mjs';
 import {previewStorageReady} from './security.mjs';
 import {fencedCall} from './fenced-checkpoint.mjs';
 import {TICK_DDL,verifyControlSchema} from './control-schema.mjs';
@@ -21,10 +21,10 @@ export async function pilotControlConfig(env){
   const app={app_id:Number(env.EG_AGW14_APP_ID),installation_id:Number(env.EG_AGW14_INSTALLATION_ID),private_key_pem:env.EG_AGW14_APP_PRIVATE_KEY};
   if(typeof env.DB?.withSession!=='function')return null;
   const db=env.DB.withSession('first-primary');if(!(await verifyControlSchema(db)).ok)return null;
-  return {db,permit,policy,app};
+  return {db,permit,policy,app,approvedLogHost:env.EG_AGW15_LOG_HOST};
  }catch{return null;}
 }
-const view=a=>a?{status:a.state,attempt_id:a.attempt_id,generation:a.generation,version:a.version,run_id:a.run_id,consumed:!!a.consumed,execution_claimed:!!a.execution_claimed,slot_released:!!a.slot_released,receipt_sha256:a.receipt_sha256}: {status:'NOT_SUBMITTED'};
+const view=a=>a?{status:a.state,attempt_id:a.attempt_id,generation:a.generation,version:a.version,run_id:a.run_id,consumed:!!a.consumed,execution_claimed:!!a.execution_claimed,slot_released:!!a.slot_released,receipt_sha256:a.receipt_sha256,terminal_scope:a.terminal_scope}: {status:'NOT_SUBMITTED'};
 const read=c=>L.readCloudAttempt(c.db,owner,project,c.permit.attempt_id);
 export async function pilotSubmit(c,now=Date.now()){
  // The separate trusted operator must pre-register the exact authorization,
@@ -63,7 +63,7 @@ async function deliver(c,a,now){
  const r=await fencedCall(c.db,owner,'fenced_commit',{...holder,lease_id:lease.lease_id,generation:lease.lease.generation,fencing_token:lease.lease.fencing_token,operation_id:a.attempt_id,value},a.permit.head,now);
  return {...view(a),delivery:['COMMITTED','DEDUPLICATED'].includes(r.status)?await checkDelivery(c,a,value):'PENDING',checkpoint:project};
 }
-export async function pilotStatus(c){const a=await read(c);if(!a?.slot_released)return view(a);const value=verifiedValue(a);return {...view(a),delivery:value?await checkDelivery(c,a,value):'RECONCILE_REQUIRED'};}
+export async function pilotStatus(c){const a=await read(c);if(a?.terminal_scope==='platform_terminal_only'&&!a.slot_released){const row=await prep(c.db,'SELECT evidence,digest FROM eg_pilot_observation WHERE attempt_id=?',[a.attempt_id]).first();return {...view(a),platform_evidence:row&&digest(row.evidence)===row.digest&&digest(a.receipt_json)===a.receipt_sha256&&JSON.parse(a.receipt_json).evidence_sha256===row.digest?JSON.parse(row.evidence):null};}if(!a?.slot_released)return view(a);const value=verifiedValue(a);return {...view(a),delivery:value?await checkDelivery(c,a,value):'RECONCILE_REQUIRED'};}
 export async function pilotCancel(c){
  let a=await read(c);if(!a)return view(a);
  if(!['CANCELLED','SUCCEEDED','FAILED','CANCEL_REQUESTED','TERMINATION_PENDING','TERMINATION_CONFIRMED','VERIFYING'].includes(a.state))a=await L.requestCloudCancellation(c.db,a)??await read(c);
@@ -93,6 +93,13 @@ export async function pilotTick(c,{clock=Date.now,fetcher,verifier}={}){
  if(!a.consumed&&a.state==='DISPATCH_INTENT_COMMITTED')return dispatchPilotOnce(c.db,a,c.policy,c.app,{clock,...(fetcher?{fetcher}:{})});
  if(!a.consumed)return view(a);
  a=await observePilotRun(c.db,a,c.policy,{...(fetcher?{fetcher}:{})})??await read(c);
+ // Default provider observation is read-only and cannot release capacity.
+ // Persist exact evidence before publishing the digest in the ledger. A
+ // conflicting observation remains pending, no overwrite or physical claim.
+ if(a.state==='TERMINATION_PENDING'&&a.observed_conclusion&&!a.quarantined&&c.approvedLogHost&&a.terminal_scope!=='platform_terminal_only'){
+  const observed=await verifyPilotPlatform(a,c.policy,{...(fetcher?{fetcher}:{}),approvedLogHost:c.approvedLogHost});
+  if(observed){await prep(c.db,'INSERT INTO eg_pilot_observation(attempt_id,evidence,digest) VALUES(?,?,?) ON CONFLICT DO NOTHING',[a.attempt_id,observed.evidence,observed.proof.evidence_sha256]).run();const r=await prep(c.db,'SELECT evidence,digest FROM eg_pilot_observation WHERE attempt_id=?',[a.attempt_id]).first();if(r?.evidence===observed.evidence&&r.digest===observed.proof.evidence_sha256)a=await L.confirmCloudTermination(c.db,a,observed.proof)??await read(c);}
+ }
  // ONLY a trusted internal independent containment verifier may supply this
  // proof. The actual hosted path does not configure one; remains pending.
  if(a.state==='TERMINATION_PENDING'&&verifier){

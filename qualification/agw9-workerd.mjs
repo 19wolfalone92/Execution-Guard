@@ -6,12 +6,13 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Miniflare,createFetchMock} from 'miniflare';
 import * as L from '../cloud-dispatch-ledger.mjs';
+import {initializeControlSchema} from '../control-schema.mjs';
 import {pilotAudience} from '../cloud-machine-pilot.mjs';
 import {PREVIEW_HOST,HOST} from '../security.mjs';
 const owner='336868992',project='execution-guard-admin-gateway',rid=1471469300,repo='19wolfalone92/Execution-Guard',ref='feature/administrative-gateway-agw1-20261202',workflow='.github/workflows/cloud-machine-pilot.yml',issuer='https://token.actions.githubusercontent.com';
 const now=Date.now(), sec=Math.floor(now/1000);assert.ok(L.cloudDayStart(now)+86400000>now+240000,'fixture requires 4 minute UTC-day window');
 const policy={head:'a'.repeat(40),tree:'b'.repeat(40),workflow_id:999,actor_id:'12345',approved_until_ms:now+240000,billing_verified_until_ms:now+240000};
-const resources=Object.fromEntries(L.RESOURCES.map(k=>[k,k==='cost_microusd'||k==='artifact_bytes'?0:k==='slots'?1:k==='wall_ms'?120000:k==='github_requests'?16:k==='d1_writes'?48:k==='d1_reads'?1024:10]));
+const resources=Object.fromEntries(L.RESOURCES.map(k=>[k,k==='cost_microusd'||k==='artifact_bytes'?0:k==='slots'?1:k==='wall_ms'?120000:k==='github_requests'?80:k==='d1_writes'?128:k==='d1_reads'?4096:10]));
 const limits=Object.fromEntries(Object.entries(resources).map(([k,v])=>[k,v*10]));
 const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const key={...publicKey.export({format:'jwk'}),kid:'agw9-fixture-only',alg:'RS256',use:'sig'};
@@ -22,7 +23,8 @@ mock.get(issuer).intercept({path:'/.well-known/jwks',method:'GET'}).reply(200,JS
 const response=(path,data)=>gh.intercept({path,method:'GET'}).reply(200,JSON.stringify(data),{headers:{'content-type':'application/json'}}).persist();
 const dir=mkdtempSync(join(tmpdir(),'eg-agw9-workerd-'));
 const files=readdirSync('.agw9-build').filter(x=>/\.(m?js)$/.test(x));assert.equal(files.length,1);
-const opts={modules:true,scriptPath:'.agw9-build/'+files[0],compatibilityDate:'2026-08-06',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1Persist:join(dir,'d1'),kvPersist:join(dir,'kv'),d1Databases:['DB'],kvNamespaces:['OAUTH_KV'],bindings:{EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-only',EG_AGW9_ADMISSION_ENABLED:'true',EG_AGW9_QUALIFICATION_TRACE:'true',EG_AGW9_POLICY_JSON:JSON.stringify(policy)},fetchMock:mock,cf:false};
+const p={owner,project,logical_id:randomUUID(),attempt_id:randomUUID(),generation:1,authorization_revision:1,repository_id:rid,workflow_id:policy.workflow_id,ref,head:policy.head,tree:policy.tree,operation:'fixed-arithmetic-v1',operation_fingerprint:L.fixedOperationFingerprint,deadline_ms:now+180000,budget_revision:1,resources};
+const opts={modules:true,scriptPath:'.agw9-build/'+files[0],compatibilityDate:'2026-08-06',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1Persist:join(dir,'d1'),kvPersist:join(dir,'kv'),d1Databases:['DB'],kvNamespaces:['OAUTH_KV'],bindings:{EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-only',EG_AGW14_CONTROL_ENABLED:'true',EG_RELEASE_SHA:policy.head,EG_AGW14_PERMIT_JSON:JSON.stringify(p),EG_AGW9_ADMISSION_ENABLED:'true',EG_AGW9_QUALIFICATION_TRACE:'true',EG_AGW9_POLICY_JSON:JSON.stringify(policy)},fetchMock:mock,cf:false};
 let mf, count=0;
 const pass=(ok,label)=>{assert.ok(ok,label);count++;console.log('PASS '+label);};
 try{
@@ -31,8 +33,7 @@ try{
  await db.exec('CREATE TABLE eg_preview_identity(id INTEGER PRIMARY KEY,value TEXT NOT NULL);');
  await db.exec("INSERT INTO eg_preview_identity VALUES(1,'execution-guard-preview-v1');");
  await (await mf.getKVNamespace('OAUTH_KV')).put('eg:preview:identity','execution-guard-preview-v1');
- await L.initializeCloudLedger(db);await L.configureCloudBudget(db,'system',1,now+240000,limits);await L.configureCloudBudget(db,owner+'/'+project,1,now+240000,limits);for(const s of ['system',owner+'/'+project])await L.configureCloudDailyBudget(db,s,1,L.cloudDayStart(now),now+240000,limits);
- const p={owner,project,logical_id:randomUUID(),attempt_id:randomUUID(),generation:1,authorization_revision:1,repository_id:rid,workflow_id:policy.workflow_id,ref,head:policy.head,tree:policy.tree,operation:'fixed-arithmetic-v1',operation_fingerprint:L.fixedOperationFingerprint,deadline_ms:now+180000,budget_revision:1,resources};
+ assert.ok((await initializeControlSchema(db)).ok);await L.configureCloudBudget(db,'system',1,now+240000,limits);await L.configureCloudBudget(db,owner+'/'+project,1,now+240000,limits);for(const s of ['system',owner+'/'+project])await L.configureCloudDailyBudget(db,s,1,L.cloudDayStart(now),now+240000,limits);
  pass(await L.registerCloudAuthorization(db,p,now),'D1 explicit operation authorization');
  let a=(await L.commitCloudIntent(db,p,now)).attempt;pass(a?.state==='DISPATCH_INTENT_COMMITTED','D1 atomic intent');
  a=await L.claimDispatchOnce(db,a,now);pass(a?.consumed===1,'D1 durable dispatch claim; no actual dispatch');
