@@ -76,6 +76,7 @@ const fencedTools=[
  def("fenced_acquire","Acquire one server-minted session capability for a protected preview checkpoint.",holderFields,Object.keys(holderFields),true),
  def("fenced_heartbeat","Extend the exact active lease.",leaseFields,Object.keys(leaseFields),true),
  def("fenced_release","Revoke the exact active lease.",leaseFields,Object.keys(leaseFields),true),
+ def("fenced_revoke","Explicit owner revocation of the exact protected checkpoint generation; no external process termination claim.",{project,expected_head:holderFields.expected_head,expected_revision:holderFields.expected_revision,generation:leaseFields.generation},["project","expected_head","expected_revision","generation"],true,true),
  def("fenced_commit","Atomically commit a protected checkpoint using the exact lease and operation ID.",{...leaseFields,operation_id:{type:"string",minLength:1,maxLength:64},value:{type:"string",maxLength:4096}},[...Object.keys(leaseFields),"operation_id","value"],true),
  def("pilot_submit","Submit only the separately preauthorized fixed preview pilot.",{},[],true),
  def("pilot_status","Read fixed preview pilot status.",{},[]),

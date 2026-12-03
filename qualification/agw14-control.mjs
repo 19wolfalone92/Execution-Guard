@@ -37,6 +37,7 @@ import {tmpdir} from 'node:os';
 import {Miniflare,createFetchMock} from 'miniflare';
 import {privateFetch} from '../private.mjs';
 import {initializeFencedCheckpoint} from '../fenced-checkpoint.mjs';
+import * as W from '../writer-witness.mjs';
 import {initializePilotControl,pilotControlConfig,pilotTick} from '../pilot-control.mjs';
 import {PREVIEW_HOST} from '../security.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -80,6 +81,7 @@ try{
  const readback=await rpc('fenced_status',{project:projectKey});ok('lease capability not in status',!JSON.stringify(readback).includes(win.lease_id)&&readback.lease.generation===first.generation);
  stage='api_revoke_takeover';
  ok('forged capability denied',denied(await rpc('fenced_commit',{...first,lease_id:randomUUID(),operation_id:'forged',value:'bad'})));
+ const renewed=await rpc('fenced_heartbeat',first);ok('MCP heartbeat retains exact generation',renewed.status==='RENEWED'&&renewed.lease.generation===first.generation);
  ok('release valid holder',(await rpc('fenced_release',first)).status==='RELEASED');
  const replacement=await rpc('fenced_acquire',otherHolder);ok('takeover increments generation',replacement.status==='ACQUIRED'&&replacement.lease.generation===first.generation+1);
  const current={...otherHolder,lease_id:replacement.lease_id,generation:replacement.lease.generation,fencing_token:replacement.lease.fencing_token};
@@ -91,6 +93,7 @@ try{
  const stored=await rpc('checkpoint_get',{project:projectKey});ok('legacy GET observes same committed value',stored.revision===1&&stored.value===payload.value);
  ok('legacy PUT fresh revision still denied',denied(await rpc('checkpoint_put',{project:projectKey,expected_revision:1,value:'bad'})));
  let direct=false;try{await raw.prepare('UPDATE eg_checkpoints SET value=?,revision=revision+1 WHERE owner=? AND project=?').bind('bad',owner,projectKey).run()}catch{direct=true;}ok('database trigger blocks alternate direct write',direct);
+ let rename=false;try{await raw.prepare('UPDATE eg_checkpoints SET project=? WHERE owner=? AND project=?').bind('ordinary-rename',owner,projectKey).run()}catch{rename=true}ok('database trigger blocks rename out of protected namespace',rename);
  ok('conflicting duplicate denied',denied(await rpc('fenced_commit',{...payload,value:'different'})));
  stage='api_expiry_recovery';
  const newer={...holder,expected_revision:1};const lease2=await rpc('fenced_acquire',newer);
@@ -100,8 +103,14 @@ try{
  const lease3=await rpc('fenced_acquire',newer);ok('expired lease takeover',lease3.status==='ACQUIRED'&&lease3.lease.generation===second.generation+1);
  await mf.dispose();mf=new Miniflare(opts());await connect();env={...env,DB:db,OAUTH_KV:kv};
  ok('restart rejects stale capability',denied(await rpc('fenced_commit',{...second,operation_id:'late',value:'bad'})));
+ ok('stale owner revocation denied',denied(await rpc('fenced_revoke',{project:projectKey,expected_head:policy.head,expected_revision:1,generation:second.generation})));
+ ok('explicit owner revocation exact generation',(await rpc('fenced_revoke',{project:projectKey,expected_head:policy.head,expected_revision:1,generation:lease3.lease.generation})).status==='REVOKED');
+ ok('revoked holder cannot commit',denied(await rpc('fenced_commit',{...newer,lease_id:lease3.lease_id,generation:lease3.lease.generation,fencing_token:lease3.lease.generation,operation_id:'revoked',value:'bad'})));
  ok('restart preserves committed checkpoint',(await rpc('checkpoint_get',{project:projectKey})).value===payload.value);
  ok('old response exact replay read-only',(await rpc('fenced_commit',payload)).status==='DEDUPLICATED');
+ const clockKey={owner,project:'eg-fenced-db-clock',executor:'fixture-clock',task:'fixed',lease_id:'fixture-clock-cap',expected_head:policy.head,expected_revision:0};
+ await W.provisionWriter(raw,clockKey,policy.head,0);const cl=await W.acquireWriter(raw,clockKey,1000,100);
+ ok('database clock independently rejects stale request timestamp',(await W.commitWriterResult(raw,{...clockKey,generation:cl.generation,enforce_db_clock:true},1001,'late-clock',policy.head,'bad')).status==='DENIED');
  stage='pilot_submit';
  const unavailable=await rpc('pilot_submit');ok('no preauthorization denies admission',unavailable.outcome==='DENIED');
  await L.registerCloudAuthorization(db,permit,now);

@@ -34,17 +34,19 @@ export async function acquireWriter(db,k,now,ttl){
  return prep(db,"UPDATE eg_writer_lease SET generation=generation+1,executor=?,task=?,lease_id=?,expires=?,revoked=0,event='acquire' WHERE owner=? AND project=? AND head=? AND revision=? AND generation<9007199254740991 AND (revoked=1 OR expires<=?) RETURNING *",[k.executor,k.task,k.lease_id,now+ttl,k.owner,k.project,k.expected_head,k.expected_revision,now]).first();
 }
 const guard="owner=? AND project=? AND executor=? AND task=? AND lease_id=? AND generation=? AND head=? AND revision=? AND revoked=0 AND expires>?";
+const dbClock=" AND expires>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)";
+const guardAt=k=>guard+(k.enforce_db_clock===true?dbClock:'');
 const args=(k,now)=>[k.owner,k.project,k.executor,k.task,k.lease_id,k.generation,k.expected_head,k.expected_revision,now];
 export async function heartbeatWriter(db,k,now,ttl){
  if(!identity(k)||!clock(now,ttl)||ttl<1)throw Error('invalid_heartbeat');
  // No write for an unchanged expiry; stale or expired holder gets no grant.
- const r=await prep(db,"UPDATE eg_writer_lease SET expires=?,event='heartbeat' WHERE "+guard+" AND expires<? RETURNING *",[now+ttl,...args(k,now),now+ttl]).first();
+ const r=await prep(db,"UPDATE eg_writer_lease SET expires=?,event='heartbeat' WHERE "+guardAt(k)+" AND expires<? RETURNING *",[now+ttl,...args(k,now),now+ttl]).first();
  return r??null;
 }
 // Explicit trusted owner revocation. Never accept a stale generation/revision.
 export async function revokeWriter(db,k,now){
  if(!identity(k)||!clock(now))throw Error('invalid_revoke');
- return prep(db,"UPDATE eg_writer_lease SET revoked=1,expires=0,event='revoke' WHERE "+guard+" RETURNING *",args(k,now)).first();
+ return prep(db,"UPDATE eg_writer_lease SET revoked=1,expires=0,event='revoke' WHERE "+guardAt(k)+" RETURNING *",args(k,now)).first();
 }
 const receipt=(db,k,delivery)=>prep(db,'SELECT * FROM eg_writer_receipt WHERE owner=? AND project=? AND delivery=?',[k.owner,k.project,delivery]).first();
 function same(r,k,delivery,newHead,payload,digest){
@@ -56,7 +58,7 @@ export async function commitWriterResult(db,k,now,delivery,newHead,payload){
  if(!identity(k)||!clock(now)||!name(delivery)||!head(newHead)||typeof payload!=='string'||Buffer.byteLength(payload)>4096)throw Error('invalid_delivery');
  const digest=hash(payload),previous=await receipt(db,k,delivery);
  if(previous)return same(previous,k,delivery,newHead,payload,digest)?{status:'DEDUPLICATED',receipt:previous}: {status:'DENIED'};
- const row=await prep(db,"UPDATE eg_writer_lease SET head=?,revision=revision+1,revoked=1,expires=0,event='commit',last_delivery=?,last_payload=?,last_digest=? WHERE "+guard+" AND revision<9007199254740991 AND NOT EXISTS(SELECT 1 FROM eg_writer_receipt r WHERE r.owner=eg_writer_lease.owner AND r.project=eg_writer_lease.project AND r.delivery=?) RETURNING *",[newHead,delivery,payload,digest,...args(k,now),delivery]).first();
+ const row=await prep(db,"UPDATE eg_writer_lease SET head=?,revision=revision+1,revoked=1,expires=0,event='commit',last_delivery=?,last_payload=?,last_digest=? WHERE "+guardAt(k)+" AND revision<9007199254740991 AND NOT EXISTS(SELECT 1 FROM eg_writer_receipt r WHERE r.owner=eg_writer_lease.owner AND r.project=eg_writer_lease.project AND r.delivery=?) RETURNING *",[newHead,delivery,payload,digest,...args(k,now),delivery]).first();
  const observed=await receipt(db,k,delivery);
  if(!same(observed,k,delivery,newHead,payload,digest))return {status:'DENIED'};
  return {status:row?'COMMITTED':'DEDUPLICATED',receipt:observed};
