@@ -6,6 +6,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import * as W from './writer-witness.mjs';
 import {GIT_DDL} from './git-intent.mjs';
 import {inspectSchema} from './schema-identity.mjs';
+import {PROJECT_FENCE_DDL,encodeProjectMutation,reservedProjectMutation} from './fenced-project.mjs';
 export const protectedProject=p=>typeof p==='string'&&(p.startsWith('eg-fenced-')||p==='execution-guard-admin-gateway');
 export const pilotResultProject=p=>typeof p==='string'&&p.startsWith('eg-fenced-pilot-');
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -20,7 +21,7 @@ const witnessSQL="EXISTS(SELECT 1 FROM eg_writer_lease w WHERE w.owner=NEW.owner
 const ddl="CREATE TABLE IF NOT EXISTS eg_checkpoints (owner TEXT NOT NULL,project TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0),value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(owner,project))";
 // Explicit maintenance only, after preview identity, backup and quota checks.
 // No DDL in request or scheduler paths.
-export const FENCED_DDL=Object.freeze([ddl,
+export const FENCED_DDL=Object.freeze([ddl,...PROJECT_FENCE_DDL,
  "CREATE TRIGGER IF NOT EXISTS eg_fenced_insert_guard BEFORE INSERT ON eg_checkpoints WHEN "+protectedSQL+" AND (NEW.revision<>1 OR NOT "+witnessSQL+") BEGIN SELECT RAISE(ABORT,'fencing_required'); END",
  "CREATE TRIGGER IF NOT EXISTS eg_fenced_update_guard BEFORE UPDATE ON eg_checkpoints WHEN ("+protectedSQL+" OR "+oldProtectedSQL+") AND (NEW.owner IS NOT OLD.owner OR NEW.project IS NOT OLD.project OR NEW.revision<>OLD.revision+1 OR NOT "+witnessSQL+") BEGIN SELECT RAISE(ABORT,'fencing_required'); END",
  "CREATE TRIGGER IF NOT EXISTS eg_fenced_projection AFTER UPDATE ON eg_writer_lease WHEN NEW.event='commit' AND NEW.last_delivery IS NOT OLD.last_delivery AND (NEW.project GLOB 'eg-fenced-*' OR NEW.project='execution-guard-admin-gateway') BEGIN INSERT INTO eg_checkpoints(owner,project,revision,value,updated_at) SELECT NEW.owner,NEW.project,NEW.revision,NEW.last_payload,strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE OLD.revision=0; UPDATE eg_checkpoints SET revision=NEW.revision,value=NEW.last_payload,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE owner=NEW.owner AND project=NEW.project AND revision=OLD.revision AND OLD.revision>0; SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM eg_checkpoints c WHERE c.owner=NEW.owner AND c.project=NEW.project AND c.revision=NEW.revision AND c.value=NEW.last_payload) THEN RAISE(ABORT,'checkpoint_projection_conflict') END; END",
@@ -58,13 +59,14 @@ export async function fencedCall(db,owner,op,a,pinnedHead,now=Date.now()){
  const holder={...k,executor:a.executor,task:a.task,lease_id:hash(a.lease_id),generation:a.generation,expected_head:a.expected_head,expected_revision:a.expected_revision,enforce_db_clock:true};
  if(op==='fenced_heartbeat'){const r=await W.heartbeatWriter(db,holder,now,60000);return r?{status:'RENEWED',lease:publicLease(r)}:deny();}
  if(op==='fenced_release'){const r=await W.revokeWriter(db,holder,now);return r?{status:'RELEASED',lease:publicLease(r)}:deny();}
- if(op==='fenced_commit'){
-  if(!name(a.operation_id)||typeof a.value!=='string'||Buffer.byteLength(a.value)>4096)return deny();
-  const r=await W.commitWriterResult(db,holder,now,a.operation_id,pinnedHead,a.value);
+ if(op==='fenced_commit'||op==='fenced_project_commit'){
+  const value=op==='fenced_project_commit'?encodeProjectMutation(a):a.value;
+  if(!name(a.operation_id)||typeof value!=='string'||Buffer.byteLength(value)>4096||(op==='fenced_commit'&&reservedProjectMutation(value)))return deny();
+  let r;try{r=await W.commitWriterResult(db,holder,now,a.operation_id,pinnedHead,value);}catch(e){if(String(e).includes('project_revision_conflict'))return deny();throw e;}
   if(!r.receipt)return deny();
   const saved=await checkpoint(db,k);
-  if(r.status==='COMMITTED'&&(!saved||saved.revision!==r.receipt.revision||saved.value!==a.value))return {status:'RECONCILE_REQUIRED'};
-  return {status:r.status,revision:r.receipt.revision,head:r.receipt.head,sha256:r.receipt.digest,operation_id:a.operation_id};
+  if(r.status==='COMMITTED'&&(!saved||saved.revision!==r.receipt.revision||saved.value!==value))return {status:'RECONCILE_REQUIRED'};
+  return {status:r.status,revision:r.receipt.revision,head:r.receipt.head,sha256:r.receipt.digest,operation_id:a.operation_id,...(op==='fenced_project_commit'?{project_revision:a.expected_project_revision+1}:{})};
  }
  return deny();
 }

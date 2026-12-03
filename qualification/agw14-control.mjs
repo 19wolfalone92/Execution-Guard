@@ -68,6 +68,14 @@ const denied=r=>r?.status==='DENIED'||r?.error==='fencing_required'||r?.error===
 try{
  await connect();await raw.exec('CREATE TABLE eg_preview_identity(id INTEGER PRIMARY KEY,value TEXT NOT NULL);');
  await raw.exec("INSERT INTO eg_preview_identity VALUES(1,'execution-guard-preview-v1');");await kv.put('eg:preview:identity','execution-guard-preview-v1');
+ // Old protected rows could already exist before deploying this candidate.
+ const legacy='eg-fenced-legacy-fixture',normal='ordinary-legacy-fixture';
+ const makeTask=async p=>taskSubmit(raw,owner,{project:p,idempotency_key:'fixture-legacy-'+p,kind:'sha256_verify',payload:{text:'42',expected_sha256:hash('42')}});
+ const pt=await makeTask(legacy),nt=await makeTask(normal);
+ await projectCreate(raw,owner,{project:legacy,record:{goal:'old protected row'}});
+ const w=await workflowCreate(raw,owner,{project:legacy,name:'legacy fixture',idempotency_key:'fixture-workflow-legacy',steps:[{key:'health',operation:'health_probe'}]});
+ await workflowStart(raw,owner,{project:legacy,workflow_id:w.workflow_id});
+
  ok('explicit fenced initialization',await initializeFencedCheckpoint(db));ok('idempotent initialization',await initializeFencedCheckpoint(db));
  await L.initializeCloudLedger(db);await initializePilotControl(db);assert.ok((await initializeControlSchema(db)).ok);
  const limits=Object.fromEntries(Object.entries(resource).map(([k,v])=>[k,v*10]));
@@ -123,6 +131,25 @@ try{
  const clockKey={owner,project:'eg-fenced-db-clock',executor:'fixture-clock',task:'fixed',lease_id:'fixture-clock-cap',expected_head:policy.head,expected_revision:0};
  await W.provisionWriter(raw,clockKey,policy.head,0);const cl=await W.acquireWriter(raw,clockKey,1000,100);
  ok('database clock independently rejects stale request timestamp',(await W.commitWriterResult(raw,{...clockKey,generation:cl.generation,enforce_db_clock:true},1001,'late-clock',policy.head,'bad')).status==='DENIED');
+ stage='fenced_project_record';
+ const projectRecord='eg-fenced-project-record',ph={...holder,project:projectRecord};
+ const pl=await rpc('fenced_acquire',ph),pk={...ph,lease_id:pl.lease_id,generation:pl.lease.generation,fencing_token:pl.lease.fencing_token};
+ const pr={...pk,operation_id:'project-create-1',expected_project_revision:0,record:{goal:'protected fixture',commit:policy.head,repository:{owner:'19wolfalone92',repo:'Execution-Guard'},branch:ref}};
+ const pc=await rpc('fenced_project_commit',pr);ok('project record checkpoint and project revision created atomically',pc.status==='COMMITTED'&&pc.revision===1&&pc.project_revision===1);
+ const pg=await rpc('project_get',{project:projectRecord});ok('legacy read sees fenced project record',pg.revision===1&&pg.record.goal==='protected fixture');
+ const phistory=await rpc('project_history',{project:projectRecord,limit:10});ok('project history projected atomically',phistory.history.length===1&&phistory.history[0].revision===1);
+ ok('legacy project update denied after fenced creation',denied(await rpc('project_update',{project:projectRecord,expected_revision:1,patch:{goal:'bad'}})));
+ let projectDirect=false;try{await raw.prepare('UPDATE eg_projects SET revision=2,value=? WHERE owner=? AND project=?').bind('{}',owner,projectRecord).run()}catch{projectDirect=true;}ok('direct project write denied',projectDirect);
+ let historyDirect=false;try{await raw.prepare('DELETE FROM eg_project_history WHERE owner=? AND project=?').bind(owner,projectRecord).run()}catch{historyDirect=true;}ok('protected project history immutable',historyDirect);
+ const pl2=await rpc('fenced_acquire',{...ph,expected_revision:1}),pk2={...ph,expected_revision:1,lease_id:pl2.lease_id,generation:pl2.lease.generation,fencing_token:pl2.lease.fencing_token};
+ ok('raw checkpoint cannot forge project mutation',denied(await rpc('fenced_commit',{...pk2,operation_id:'forged-project',value:JSON.stringify({kind:'eg_project_record_v1',expected_project_revision:1,record_json:'{}'})})));
+ const wrongProject=await rpc('fenced_project_commit',{...pk2,operation_id:'wrong-project-revision',expected_project_revision:0,record:{goal:'bad'}});
+ ok('wrong project revision rolls back checkpoint and witness',denied(wrongProject)&&(await rpc('checkpoint_get',{project:projectRecord})).revision===1&&(await rpc('project_get',{project:projectRecord})).revision===1);
+ ok('foreign repository metadata denied',denied(await rpc('fenced_project_commit',{...pk2,operation_id:'foreign-project',expected_project_revision:1,record:{repository:{owner:'other',repo:'other'}}})));
+ const update={...pk2,operation_id:'project-update-2',expected_project_revision:1,record:{goal:'updated protected fixture',commit:policy.head}};
+ const updated=await rpc('fenced_project_commit',update);ok('project update with independent revision CAS',updated.status==='COMMITTED'&&updated.revision===2&&updated.project_revision===2);
+ ok('exact project replay deduplicated',(await rpc('fenced_project_commit',update)).status==='DEDUPLICATED');
+ ok('project and checkpoint revision aligned after update',(await rpc('project_get',{project:projectRecord})).record.goal==='updated protected fixture'&&(await rpc('checkpoint_get',{project:projectRecord})).revision===2);
  stage='pilot_submit';
  const unavailable=await rpc('pilot_submit');ok('no preauthorization denies admission',unavailable.outcome==='DENIED');
  await L.registerCloudAuthorization(db,permit,now);
@@ -189,13 +216,6 @@ try{
  const blocked=await pilotTick(c3,{clock:()=>now+100000,fetcher:async()=>assert.fail('exhausted allowance')});
  ok('exhausted total poll allowance remains fail closed',blocked.scheduler==='POLL_LIMIT_OR_NOT_DUE'&&!blocked.slot_released&&lost.requests.filter(x=>x[0].endsWith('/dispatches')&&x[1]==='POST').length===1);
  stage=null;
- // Old protected rows could already exist before deploying this candidate.
- const legacy='eg-fenced-legacy-fixture',normal='ordinary-legacy-fixture';
- const makeTask=async p=>taskSubmit(raw,owner,{project:p,idempotency_key:'fixture-legacy-'+p,kind:'sha256_verify',payload:{text:'42',expected_sha256:hash('42')}});
- const pt=await makeTask(legacy),nt=await makeTask(normal);
- await projectCreate(raw,owner,{project:legacy,record:{goal:'old protected row'}});
- const w=await workflowCreate(raw,owner,{project:legacy,name:'legacy fixture',idempotency_key:'fixture-workflow-legacy',steps:[{key:'health',operation:'health_probe'}]});
- await workflowStart(raw,owner,{project:legacy,workflow_id:w.workflow_id});
  await runBatch(raw,owner,4,async()=>assert.fail('no external calls'),true);
  const ps=await taskStatus(raw,owner,{project:legacy,task_id:pt.task_id}),ns=await taskStatus(raw,owner,{project:normal,task_id:nt.task_id}),ws=await workflowStatus(raw,owner,{project:legacy,workflow_id:w.workflow_id});
  ok('legacy scheduler cannot mutate pre-existing protected tasks or workflows',ps.state==='queued'&&ws.workflow.state==='QUEUED');

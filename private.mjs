@@ -79,6 +79,7 @@ const fencedTools=[
  def("fenced_release","Revoke the exact active lease.",leaseFields,Object.keys(leaseFields),true),
  def("fenced_revoke","Explicit owner revocation of the exact protected checkpoint generation; no external process termination claim.",{project,expected_head:holderFields.expected_head,expected_revision:holderFields.expected_revision,generation:leaseFields.generation},["project","expected_head","expected_revision","generation"],true,true),
  def("fenced_commit","Atomically commit a protected checkpoint using the exact lease and operation ID.",{...leaseFields,operation_id:{type:"string",minLength:1,maxLength:64},value:{type:"string",maxLength:4096}},[...Object.keys(leaseFields),"operation_id","value"],true),
+ def("fenced_project_commit","Create or replace a protected project record through the same lease and atomic checkpoint, with separate expected project revision.",{...leaseFields,operation_id:{type:"string",minLength:1,maxLength:64},expected_project_revision:{type:"integer",minimum:0,maximum:2147483646},record:{type:"object"}},[...Object.keys(leaseFields),"operation_id","expected_project_revision","record"],true),
  def("pilot_submit","Submit only the separately preauthorized fixed preview pilot.",{},[],true),
  def("pilot_status","Read fixed preview pilot status.",{},[]),
  def("pilot_cancel","Request cancellation; no claim of external process termination.",{},[],true),
@@ -198,7 +199,7 @@ export async function privateFetch(request,env,ctx,{gitFetcher}={}) {
         // Protective release/revoke must remain possible if GitHub is down.
         let head=args.expected_head??env.EG_RELEASE_SHA;
         if(!/^[a-f0-9]{40}$/.test(env.EG_RELEASE_SHA||""))return result({status:"DENIED"},true);
-        if(["fenced_acquire","fenced_heartbeat","fenced_commit"].includes(name)){
+        if(["fenced_acquire","fenced_heartbeat","fenced_commit","fenced_project_commit"].includes(name)){
           const live=await readProtectedGitHead(gitFetcher);
           if(!live||live.head!==args.expected_head)return result({status:"DENIED",reason:"live_head_unverified_or_changed"},true);
           head=live.head;

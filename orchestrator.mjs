@@ -42,7 +42,7 @@ function scanForSecrets(value, depth = 0) {
   return true;
 }
 
-function validateRecord(record) {
+export function validateRecord(record) {
   if (!isObject(record) || Object.keys(record).some(key => !projectFields.has(key))) return null;
   if (!scanForSecrets(record)) return null;
   const textField = (key,max) => record[key] === undefined || (typeof record[key] === "string" && bytes(record[key]) <= max);

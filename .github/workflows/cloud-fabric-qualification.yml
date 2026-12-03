@@ -577,3 +577,36 @@ jobs:
           set -eu
           npx --no-install wrangler deploy --dry-run --outdir .agw9-build
           node qualification/agw9-workerd.mjs
+
+  project-fence-agw15:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '96c080a3e4ab019c4d30ffc2be5bc5e4f0472c5a' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and protected project record qualification
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = '96c080a3e4ab019c4d30ffc2be5bc5e4f0472c5a'
+          printf 'AGW15_PROJECT_HEAD=%s\nAGW15_PROJECT_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          sha256sum fenced-project.mjs fenced-checkpoint.mjs orchestrator.mjs private.mjs qualification/agw14-control.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          node qualification/agw14-control.mjs
+          node qualification/agw15-schema.mjs
+          node qualification/agw14-git-intent.mjs
+          npm test
+      - name: Bundle and authenticated workerd regression
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw9-build
+          node qualification/agw9-workerd.mjs
