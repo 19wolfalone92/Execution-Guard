@@ -65,7 +65,7 @@ const appConfig=a=>exact(a,['app_id','installation_id','private_key_pem'])&&inte
 const permissions={actions:'write',contents:'read',metadata:'read'};
 const tokenFormat=t=>typeof t==='string'&&t.startsWith('ghs_')&&t.length>=24&&t.length<=8192&&/^[A-Za-z0-9._-]+$/.test(t);
 const encoded=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function mintPilotToken(app,policy,now,fetcher){
+async function mintPilotCredential(app,expectedActor,now,fetcher){
  if(!appConfig(app)||!integer(now))return null;
  const key=createPrivateKey(app.private_key_pem);
  const bits=key.asymmetricKeyDetails?.modulusLength;
@@ -76,13 +76,65 @@ async function mintPilotToken(app,policy,now,fetcher){
  const installation=(await getJSON(fetcher,url,jwt)).data;
  if(installation.id!==app.installation_id||installation.app_id!==app.app_id||String(installation.account?.id)!==OWNER_ID||installation.repository_selection!=='selected'||installation.suspended_at!==null||typeof installation.app_slug!=='string'||!/^[a-z0-9][a-z0-9-]{0,99}$/.test(installation.app_slug)||!exact(installation.permissions,Object.keys(permissions))||Object.keys(permissions).some(k=>installation.permissions[k]!==permissions[k]))return null;
  const bot=(await getJSON(fetcher,'https://api.github.com/users/'+encodeURIComponent(installation.app_slug+'[bot]'))).data;
- if(bot.type!=='Bot'||String(bot.id)!==policy.actor_id||bot.login!==installation.app_slug+'[bot]')return null;
+ if(bot.type!=='Bot'||!integer(bot.id)||String(bot.id)===OWNER_ID||(expectedActor!==null&&String(bot.id)!==expectedActor)||bot.login!==installation.app_slug+'[bot]')return null;
  const response=await fetcher(url+'/access_tokens',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify({repository_ids:[REPO_ID],permissions})});
  if(response.status!==201){await response.body?.cancel().catch(()=>{});return null;}
  const data=await boundedJSON(response,65536), expiry=Date.parse(data.expires_at);
  if(!tokenFormat(data.token)||!integer(expiry)||expiry<=now||expiry>now+3660000||data.repository_selection!=='selected'||!Array.isArray(data.repositories)||data.repositories.length!==1||data.repositories[0]?.id!==REPO_ID||data.repositories[0]?.full_name!==REPO||!exact(data.permissions,Object.keys(permissions))||Object.keys(permissions).some(k=>data.permissions[k]!==permissions[k]))return null;
- return {token:data.token,expires_ms:expiry};
+ return {token:data.token,expires_ms:expiry,actor_id:String(bot.id),actor_login:bot.login,permissions:{...permissions}};
 }
+async function mintPilotToken(app,policy,now,fetcher){
+ // The dispatch path must still have a previously approved actor before issuing any token.
+ if(!validPolicy(policy))return null;
+ return mintPilotCredential(app,policy.actor_id,now,fetcher);
+}
+
+/** AGW18: Preview owner-only diagnostic; no DB, permit, slot, dispatch, or
+ * arbitrary URL. Only the exact installed App, repository and registered
+ * workflow may be inspected. Raw credentials remain process-local. */
+export async function pilotMachinePreflight(app,head,{clock=Date.now,fetcher=platformFetch}={}){
+ const workflowId=439493849;
+ const denied=stage=>({status:'DENIED',stage,dispatches:0,permit_consumed:false,slot_reserved:false});
+ if(!appConfig(app)||app.app_id!==6042433||app.installation_id!==188646393||!hex40.test(head||''))return denied('configuration');
+ let credential=null,result=denied('machine_identity'),stage='machine_identity',requests=0;
+ const installationURL='https://api.github.com/app/installations/'+app.installation_id;
+ const allowedGET=new Set([installationURL,API,API+'/actions/workflows/'+workflowId,API+'/branches/'+encodeURIComponent(REF),API+'/git/commits/'+head,API+'/contents/'+WORKFLOW+'?ref=main',API+'/contents/'+WORKFLOW+'?ref='+head]);
+ const boundedFetch=async(url,opt)=>{
+   const method=opt?.method;
+   const botLookup=typeof url==='string'&&/^https:\/\/api\.github\.com\/users\/[a-z0-9][a-z0-9-]{0,99}%5Bbot%5D$/.test(url);
+   if(++requests>12||opt?.redirect!=='manual'||!((method==='GET'&&(allowedGET.has(url)||botLookup))||(method==='POST'&&url===installationURL+'/access_tokens')||(method==='DELETE'&&url==='https://api.github.com/installation/token')))throw Error('preflight_transport_denied');
+   return fetcher(url,opt);
+ };
+ try{
+   credential=await mintPilotCredential(app,null,clock(),boundedFetch);
+   if(!credential)return denied(stage);
+   const get=async url=>(await getJSON(boundedFetch,url,credential.token)).data;
+   stage='repository';const repo=await get(API);
+   if(repo.id!==REPO_ID||repo.full_name!==REPO||repo.private!==false||repo.default_branch!=='main')throw Error('repository');
+   stage='actions_catalog';const workflow=await get(API+'/actions/workflows/'+workflowId);
+   if(workflow.id!==workflowId||workflow.path!==WORKFLOW||workflow.state!=='active')throw Error('catalog');
+   stage='branch';const branch=await get(API+'/branches/'+encodeURIComponent(REF));
+   if(branch.name!==REF||branch.commit?.sha!==head)throw Error('branch');
+   stage='git_tree';const commit=await get(API+'/git/commits/'+head);
+   if(commit.sha!==head||!hex40.test(commit.tree?.sha||''))throw Error('tree');
+   stage='workflow_blob';for(const ref of ['main',head]){
+      const item=await get(API+'/contents/'+WORKFLOW+'?ref='+ref);
+      if(item.type!=='file'||item.path!==WORKFLOW||item.sha!==PILOT_WORKFLOW_BLOB)throw Error('workflow_blob');
+   }
+   stage='expiry';if(credential.expires_ms<=clock())throw Error('expiry');
+   result={status:'VERIFIED',app_id:app.app_id,installation_id:app.installation_id,repository_id:REPO_ID,repository:REPO,actor_id:credential.actor_id,actor_login:credential.actor_login,permissions:credential.permissions,workflow_id:workflowId,workflow_state:'active',workflow_blob:PILOT_WORKFLOW_BLOB,head,tree:commit.tree.sha,expires_ms:credential.expires_ms,dispatches:0,permit_consumed:false,slot_reserved:false};
+ }catch{result=denied(stage);}
+ if(credential){
+   try{
+     const r=await boundedFetch('https://api.github.com/installation/token',{method:'DELETE',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,Authorization:'Bearer '+credential.token}});
+     await r.body?.cancel().catch(()=>{});
+     result.credential_revoked=r.status===204;
+   }catch{result.credential_revoked=false;}
+   if(!result.credential_revoked&&result.status==='VERIFIED')result.status='REVOCATION_UNVERIFIED';
+ }
+ return {...result,github_requests:requests};
+}
+
 // All claims below are checked after a real RSA signature validation. The
 // expected custom audience is scoped to one attempt and generation. It is not a secret.
 export async function verifyPilotJWT(token,body,policy,now,fetcher=platformFetch,trace=()=>{}){

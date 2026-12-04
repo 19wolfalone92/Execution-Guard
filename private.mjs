@@ -1,6 +1,6 @@
 import { OUTPUT_SCHEMAS, structuredResult } from "./administrative-output.mjs";
 import {protectedProject,pilotResultProject,fencedCall} from "./fenced-checkpoint.mjs";
-import {readProtectedGitHead} from "./cloud-machine-pilot.mjs";
+import {readProtectedGitHead,pilotMachinePreflight} from "./cloud-machine-pilot.mjs";
 import {pilotControlConfig,pilotSubmit,pilotStatus,pilotCancel,pilotTick} from "./pilot-control.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { administrativeTools, canonicalAdminName, handleAdministrative } from "./administrative.mjs";
@@ -86,6 +86,7 @@ const fencedTools=[
  def("pilot_tick","Owner-authorized bounded manual tick of the preauthorized preview pilot. Not autonomous Cron.",{},[],true)
 ];
 const fencedNames=new Set(fencedTools.map(x=>x.name));
+const preflightTool=def("pilot_machine_preflight","Owner-only Preview machine authentication and Actions catalog diagnostic; issues and revokes an installation token without dispatch, slot reservation or permit consumption.",{},[],true);
 function json(value, status=200) { return Response.json(value,{status,headers:{"Cache-Control":"no-store"}}); }
 function validArgs(args,keys) {return args && typeof args==="object" && !Array.isArray(args) && Object.keys(args).length===keys.length && keys.every(k=>Object.hasOwn(args,k));}
 // Validate the declared schema centrally before any tool handler, including types
@@ -129,7 +130,7 @@ const handlers = {
   execution_finalize:(db,owner,args)=>executionFinalize(db,owner,args),
   system_health:(db,owner,args)=>systemHealth(db,owner,args)
 };
-export async function privateFetch(request,env,ctx,{gitFetcher}={}) {
+export async function privateFetch(request,env,ctx,{gitFetcher,machineFetcher}={}) {
   if (!isOwner(env,ctx)) return json({error:"forbidden"},403);
   const origin=request.headers.get("Origin");
   if (origin && ![authHost(env),"https://chatgpt.com","https://www.chatgpt.com"].includes(origin)) return json({error:"forbidden"},403);
@@ -175,7 +176,8 @@ export async function privateFetch(request,env,ctx,{gitFetcher}={}) {
   const activeAdmin=env.EG_ENVIRONMENT==="preview"&&env.EG_ADMIN_GATEWAY_ENABLED==="true"&&await previewStorageReady(env).catch(()=>false);
   structured=activeAdmin&&env.EG_OUTPUT_SCHEMAS_ENABLED==="true"&&["2025-06-18","2025-11-25","2026-07-28"].includes(request.headers.get("MCP-Protocol-Version"));
   const activeFence=env.EG_ENVIRONMENT==="preview"&&env.EG_AGW14_CONTROL_ENABLED==="true"&&await previewStorageReady(env).catch(()=>false);
-  const baseInventory=[...(activeAdmin?[...tools,...adminTools]:tools),...(activeFence?fencedTools:[])];
+  const activePreflight=env.EG_ENVIRONMENT==="preview"&&env.EG_AGW18_PREFLIGHT_ENABLED==="true"&&new URL(request.url).origin===PREVIEW_HOST&&env.EG_OWNER_GITHUB_ID==="336868992"&&await previewStorageReady(env).catch(()=>false);
+  const baseInventory=[...(activeAdmin?[...tools,...adminTools]:tools),...(activeFence?fencedTools:[]),...(activePreflight?[preflightTool]:[])];
   const inventory=structured?baseInventory.map(t=>OUTPUT_SCHEMAS[t.name]?{...t,outputSchema:OUTPUT_SCHEMAS[t.name]}:t):baseInventory;
   if(m.method==="tools/list")return reply({tools:inventory});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
@@ -187,6 +189,16 @@ export async function privateFetch(request,env,ctx,{gitFetcher}={}) {
   // Canonical alias normalization precedes this gate; existing production API
   // is unchanged. No legacy project/workflow/task mutation for protected scope.
   if(env.EG_ENVIRONMENT==="preview"&&protectedProject(args?.project)&&writeNames.has(name))return result({error:"fencing_required"},true);
+  if(name==="pilot_machine_preflight"){
+    structured=false;
+    if(!activePreflight||!definition||!validArgs(args,[]))return rpcError(-32602,"Invalid protected operation");
+    if(!ctx.auth.scope.includes(WRITE))return result({error:"write_scope_required"},true);
+    try{
+      const app={app_id:Number(env.EG_AGW14_APP_ID),installation_id:Number(env.EG_AGW14_INSTALLATION_ID),private_key_pem:env.EG_AGW14_APP_PRIVATE_KEY};
+      const r=await pilotMachinePreflight(app,env.EG_RELEASE_SHA,{fetcher:machineFetcher});
+      return result(r,r.status!=="VERIFIED");
+    }catch{return result({status:"DENIED",stage:"preflight"},true);}
+  }
   if(fencedNames.has(name)){
     structured=false; // new experimental tools use text result until schemas qualify
     if(!activeFence||!definition||!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid protected operation");
