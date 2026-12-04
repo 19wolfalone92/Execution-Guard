@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, verify as verifySignature } from "node:crypto";
 import { readFileSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,8 @@ assert.equal(script.length,1,"Expected one bundled Worker entry point");
 const preview=process.env.EG_TEST_PREVIEW==="1";
 const adminTest=process.env.EG_TEST_ADMIN_GATEWAY==="1";
 const outputTest=process.env.EG_TEST_OUTPUT_SCHEMAS==="1";
+const preflightTest=process.env.EG_TEST_MACHINE_PREFLIGHT==="1";
+assert.ok(!preflightTest||preview&&!adminTest&&!outputTest&&!process.env.EG_BASELINE_BUNDLE,"preflight requires isolated Preview fixture");
 assert.ok(!outputTest||adminTest&&preview,"output qualification requires admin Preview");
 const outputCoverage=new Map(),outputSamples=[],outputValidationMs=[];
 assert.ok(!adminTest||preview,"admin qualification requires isolated Preview fixture");
@@ -20,7 +22,8 @@ const host=preview?"https://audit-oauth-e2e-20261125-execution-guard.19wolf-alon
 const testTickSecret="qualification-only-test-secret-0123456789";
 const resource=host+"/mcp-private";
 const redirect="https://chatgpt.com/connector_platform_oauth_redirect";
-const owner="123456";
+const owner=preflightTest?"336868992":"123456";
+const preflightKey=preflightTest?generateKeyPairSync("rsa",{modulusLength:2048}):null;
 const upstreamToken="qualification-fake-github-token";
 const mock=createFetchMock();
 mock.disableNetConnect();
@@ -33,7 +36,7 @@ const options=scriptPath=>({
   // This is a test-only cap; production Wrangler configuration is unchanged.
   compatibilityDate:config.compatibility_date>"2026-08-06"?"2026-08-06":config.compatibility_date,
   compatibilityFlags:config.compatibility_flags,
-  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),...(outputTest?{EG_OUTPUT_SCHEMAS_ENABLED:"true"}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
+  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),...(outputTest?{EG_OUTPUT_SCHEMAS_ENABLED:"true"}:{}),...(preflightTest?{EG_AGW18_PREFLIGHT_ENABLED:"true",EG_AGW14_APP_ID:"6042433",EG_AGW14_INSTALLATION_ID:"188646393",EG_AGW14_APP_PRIVATE_KEY:preflightKey.privateKey.export({format:"pem",type:"pkcs8"}).toString()}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
   kvNamespaces:["OAUTH_KV"],d1Databases:["DB"],fetchMock:mock,cf:false
 });
 let mf=new Miniflare(options(baselinePath||candidatePath));
@@ -164,6 +167,46 @@ try{
   const legacyTools=await rpc(tokens.access_token,"tools/list");ok(["whoami","checkpoint_get","checkpoint_put","task_submit","task_status","task_cancel"].every(x=>legacyTools.tools.some(t=>t.name===x)),"legacy MCP tools discovered");
   const latestInit=await rpc(tokens.access_token,"initialize",{protocolVersion:"2026-07-28",capabilities:{},clientInfo:{name:"qualification-latest",version:"1"}});ok(latestInit.protocolVersion==="2026-07-28","latest supported MCP protocol version");
   const who=value(await tool(tokens.access_token,"whoami"));ok(who.authenticated&&who.owner_verified&&who.scopes.includes("eg:write"),"authenticated owner and scope");
+
+  if(preflightTest){
+    const machineName="pilot_machine_preflight";
+    const rid=1471469300,repo="19wolfalone92/Execution-Guard",head="b".repeat(40),tree="c".repeat(40);
+    const branch="feature/administrative-gateway-agw1-20261202",workflow=".github/workflows/cloud-machine-pilot.yml";
+    const token="ghs_workerd_fixture_token_never_real",permissions={actions:"write",contents:"read",metadata:"read"};
+    const before=(await testDb.prepare("SELECT type,name,sql FROM sqlite_master ORDER BY name").all()).results;
+    ok(legacyTools.tools.some(x=>x.name===machineName),"preflight discovered through real OAuth MCP");
+    const readFlow=await issue("eg:read");const readTokens=await json(await exchange(readFlow.code));
+    const readDenied=await tool(readTokens.access_token,machineName);
+    ok(readDenied.isError===true,"read-only OAuth grant cannot mint a machine token");
+    const anonymous=await call("/mcp-private",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:9,method:"tools/call",params:{name:machineName,arguments:{}}})});
+    ok(anonymous.status===401,"anonymous preflight denied");
+    const gh=mock.get("https://api.github.com"),api="/repos/"+repo,installation="/app/installations/188646393";
+    let signed=0;
+    const jwtMatcher=v=>{try{const [h,p,s]=v.slice(7).split(".");const valid=v.startsWith("Bearer ")&&verifySignature("RSA-SHA256",Buffer.from(h+"."+p),preflightKey.publicKey,Buffer.from(s,"base64url"))&&JSON.parse(Buffer.from(p,"base64url")).iss==="6042433";if(valid)signed++;return valid;}catch{return false;}};
+    const reply=(path,body,{method="GET",headers={},status=200}={})=>gh.intercept({path,method,headers}).reply(status,body===null?"":JSON.stringify(body),{headers:{"content-type":"application/json"}});
+    reply(installation,{id:188646393,app_id:6042433,account:{id:Number(owner)},repository_selection:"selected",suspended_at:null,app_slug:"fixture-pilot",permissions},{headers:{authorization:jwtMatcher}});
+    reply("/users/fixture-pilot%5Bbot%5D",{id:123456,type:"Bot",login:"fixture-pilot[bot]"});
+    gh.intercept({path:installation+"/access_tokens",method:"POST",headers:{authorization:jwtMatcher},body:v=>{try{const x=JSON.parse(v);return JSON.stringify(x.repository_ids)==="[1471469300]"&&x.permissions.actions==="write"&&x.permissions.contents==="read"&&x.permissions.metadata==="read"&&Object.keys(x.permissions).length===3;}catch{return false;}}}).reply(201,JSON.stringify({token,expires_at:new Date(Date.now()+180000).toISOString(),repository_selection:"selected",repositories:[{id:rid,full_name:repo}],permissions}),{headers:{"content-type":"application/json"}});
+    const h={authorization:"Bearer "+token};
+    reply(api,{id:rid,full_name:repo,private:false,default_branch:"main"},{headers:h});
+    reply(api+"/actions/workflows/439493849",{id:439493849,path:workflow,state:"active"},{headers:h});
+    reply(api+"/branches/"+encodeURIComponent(branch),{name:branch,commit:{sha:head}},{headers:h});
+    reply(api+"/git/commits/"+head,{sha:head,tree:{sha:tree}},{headers:h});
+    for(const ref of ["main",head])reply(api+"/contents/"+workflow+"?ref="+ref,{type:"file",path:workflow,sha:"309897dc9033bf0a1e11a9ef8d0fb8aa8c7d1503"},{headers:h});
+    reply("/installation/token",null,{method:"DELETE",headers:h,status:204});
+    const started=performance.now();
+    const response=await tool(tokens.access_token,machineName);
+    const elapsed=performance.now()-started;
+    const r=value(response);
+    ok(!response.isError&&r.status==="VERIFIED"&&r.tree===tree&&r.actor_id==="123456","workerd executes exact RSA-backed preflight through real OAuth gate");
+    ok(signed>=2,"workerd-generated JWT signature independently verified");
+    ok(r.credential_revoked&&r.github_requests===10&&r.dispatches===0&&!r.slot_reserved&&!r.permit_consumed,"bounded installation token issue and revoke; no dispatch or permit");
+    ok(!JSON.stringify(response).includes(token)&&!JSON.stringify(response).includes("PRIVATE KEY"),"no credentials in MCP response");
+    const after=(await testDb.prepare("SELECT type,name,sql FROM sqlite_master ORDER BY name").all()).results;
+    ok(JSON.stringify(before)===JSON.stringify(after),"preflight creates no D1 schema or control ledger");
+    console.log("AGW18_WORKERD_PREFLIGHT_PASS=8; fixture GitHub only; wall_ms="+elapsed.toFixed(3));
+  } else {
+
   const tickRequest=access=>call("/mcp-private",{method:"POST",headers:{"Content-Type":"application/json",...(access?{Authorization:"Bearer "+access}:{})},body:JSON.stringify({jsonrpc:"2.0",id:1009,method:"qualification/tick",params:{proof_project:"eg-qualification-browser-00000000-0000-4000-8000-000000000001-p"}})});
   ok((await tickRequest(null)).status===401,"owner qualification tick rejects no token");
   const noSession=await json(await tickRequest(tokens.access_token));ok(!!noSession.error,"owner qualification tick rejects missing session or production");
@@ -399,6 +442,7 @@ ok(final.state==="succeeded"&&final.result.verified===true,"scheduled task compl
     await switchWorker(candidatePath);
     const restored=value(await tool(readTokens.access_token,"execution_finalize",{project:"workflow-qualification",workflow_id:createdWorkflow.workflow_id}));
     ok(restored.verified===true,"candidate evidence survives rollback and re-upgrade");
+  }
   }
   mock.assertNoPendingInterceptors();
   console.log("QUALIFICATION PASS: "+checks+" assertions; actual workerd and OAuth library; simulated GitHub only.");

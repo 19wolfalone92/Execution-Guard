@@ -65,7 +65,7 @@ const appConfig=a=>exact(a,['app_id','installation_id','private_key_pem'])&&inte
 const permissions={actions:'write',contents:'read',metadata:'read'};
 const tokenFormat=t=>typeof t==='string'&&t.startsWith('ghs_')&&t.length>=24&&t.length<=8192&&/^[A-Za-z0-9._-]+$/.test(t);
 const encoded=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function mintPilotCredential(app,expectedActor,now,fetcher){
+async function mintPilotCredential(app,expectedActor,now,fetcher,onIssued=()=>{}){
  if(!appConfig(app)||!integer(now))return null;
  const key=createPrivateKey(app.private_key_pem);
  const bits=key.asymmetricKeyDetails?.modulusLength;
@@ -80,6 +80,8 @@ async function mintPilotCredential(app,expectedActor,now,fetcher){
  const response=await fetcher(url+'/access_tokens',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify({repository_ids:[REPO_ID],permissions})});
  if(response.status!==201){await response.body?.cancel().catch(()=>{});return null;}
  const data=await boundedJSON(response,65536), expiry=Date.parse(data.expires_at);
+ // Retain a recognized issued token for cleanup even when its claims fail closed.
+ if(tokenFormat(data.token))onIssued(data.token);
  if(!tokenFormat(data.token)||!integer(expiry)||expiry<=now||expiry>now+3660000||data.repository_selection!=='selected'||!Array.isArray(data.repositories)||data.repositories.length!==1||data.repositories[0]?.id!==REPO_ID||data.repositories[0]?.full_name!==REPO||!exact(data.permissions,Object.keys(permissions))||Object.keys(permissions).some(k=>data.permissions[k]!==permissions[k]))return null;
  return {token:data.token,expires_ms:expiry,actor_id:String(bot.id),actor_login:bot.login,permissions:{...permissions}};
 }
@@ -96,18 +98,19 @@ export async function pilotMachinePreflight(app,head,{clock=Date.now,fetcher=pla
  const workflowId=439493849;
  const denied=stage=>({status:'DENIED',stage,dispatches:0,permit_consumed:false,slot_reserved:false});
  if(!appConfig(app)||app.app_id!==6042433||app.installation_id!==188646393||!hex40.test(head||''))return denied('configuration');
- let credential=null,result=denied('machine_identity'),stage='machine_identity',requests=0;
+ let credential=null,issuedToken=null,issueAttempted=false,result=denied('machine_identity'),stage='machine_identity',requests=0;
  const installationURL='https://api.github.com/app/installations/'+app.installation_id;
  const allowedGET=new Set([installationURL,API,API+'/actions/workflows/'+workflowId,API+'/branches/'+encodeURIComponent(REF),API+'/git/commits/'+head,API+'/contents/'+WORKFLOW+'?ref=main',API+'/contents/'+WORKFLOW+'?ref='+head]);
  const boundedFetch=async(url,opt)=>{
    const method=opt?.method;
    const botLookup=typeof url==='string'&&/^https:\/\/api\.github\.com\/users\/[a-z0-9][a-z0-9-]{0,99}%5Bbot%5D$/.test(url);
    if(++requests>12||opt?.redirect!=='manual'||!((method==='GET'&&(allowedGET.has(url)||botLookup))||(method==='POST'&&url===installationURL+'/access_tokens')||(method==='DELETE'&&url==='https://api.github.com/installation/token')))throw Error('preflight_transport_denied');
+   if(method==='POST')issueAttempted=true;
    return fetcher(url,opt);
  };
  try{
-   credential=await mintPilotCredential(app,null,clock(),boundedFetch);
-   if(!credential)return denied(stage);
+   credential=await mintPilotCredential(app,null,clock(),boundedFetch,token=>{issuedToken=token;});
+   if(!credential)throw Error('machine_identity');
    const get=async url=>(await getJSON(boundedFetch,url,credential.token)).data;
    stage='repository';const repo=await get(API);
    if(repo.id!==REPO_ID||repo.full_name!==REPO||repo.private!==false||repo.default_branch!=='main')throw Error('repository');
@@ -124,14 +127,15 @@ export async function pilotMachinePreflight(app,head,{clock=Date.now,fetcher=pla
    stage='expiry';if(credential.expires_ms<=clock())throw Error('expiry');
    result={status:'VERIFIED',app_id:app.app_id,installation_id:app.installation_id,repository_id:REPO_ID,repository:REPO,actor_id:credential.actor_id,actor_login:credential.actor_login,permissions:credential.permissions,workflow_id:workflowId,workflow_state:'active',workflow_blob:PILOT_WORKFLOW_BLOB,head,tree:commit.tree.sha,expires_ms:credential.expires_ms,dispatches:0,permit_consumed:false,slot_reserved:false};
  }catch{result=denied(stage);}
- if(credential){
+ if(issuedToken){
    try{
-     const r=await boundedFetch('https://api.github.com/installation/token',{method:'DELETE',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,Authorization:'Bearer '+credential.token}});
+     const r=await boundedFetch('https://api.github.com/installation/token',{method:'DELETE',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,Authorization:'Bearer '+issuedToken}});
      await r.body?.cancel().catch(()=>{});
      result.credential_revoked=r.status===204;
    }catch{result.credential_revoked=false;}
    if(!result.credential_revoked&&result.status==='VERIFIED')result.status='REVOCATION_UNVERIFIED';
  }
+ if(issueAttempted&&!issuedToken){result.credential_revoked=false;result.issuance_uncertain=true;}
  return {...result,github_requests:requests};
 }
 

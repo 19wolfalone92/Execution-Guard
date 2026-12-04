@@ -53,6 +53,23 @@ test('wrong config or key never sends a request',async()=>{
  for(const a of [{...app,app_id:1},{...app,installation_id:168092424},{...app,private_key_pem:'-----BEGIN PRIVATE KEY-----broken'}]){const x=fixture(),r=await pilotMachinePreflight(a,head,{fetcher:x.f});safe(r);assert.equal(r.status,'DENIED');assert.equal(x.requests.length,0);}
 });
 test('revocation failure cannot report VERIFIED',async()=>{const x=fixture({revokeStatus:403}),r=await pilotMachinePreflight(app,head,{fetcher:x.f});safe(r);assert.equal(r.status,'REVOCATION_UNVERIFIED');});
+
+test('valid-format issued token is revoked even when its repository or permissions are rejected',async()=>{
+ for(const tokenFields of [{repositories:[{id:1,full_name:'wrong/repo'}]},{permissions:{...perms,administration:'read'}}]){
+  const x=fixture({tokenFields}),r=await pilotMachinePreflight(app,head,{fetcher:x.f});safe(r);
+  assert.equal(r.status,'DENIED');assert.equal(r.credential_revoked,true);
+  assert.equal(x.requests.filter(([,method])=>method==='DELETE').length,1);
+  assert.ok(!x.requests.some(([u])=>u===api));
+ }
+});
+test('unrecognizable token or lost issuance acknowledgement remains denied and uncertain',async()=>{
+ for(const options of [{tokenFields:{token:'invalid-token'}},{failAt:'https://api.github.com/app/installations/'+app.installation_id+'/access_tokens'}]){
+  const x=fixture(options),r=await pilotMachinePreflight(app,head,{fetcher:x.f});safe(r);
+  assert.equal(r.status,'DENIED');assert.equal(r.credential_revoked,false);assert.equal(r.issuance_uncertain,true);
+  assert.ok(!x.requests.some(([u])=>u===api));
+ }
+});
+
 const context={props:{userId:owner},auth:{scope:['eg:read','eg:write']}};
 const req=(origin,method='tools/call',args={})=>new Request(origin+'/mcp-private',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params:{name:'pilot_machine_preflight',arguments:args}})});
 function environment(){let reads=0;return {env:{EG_ENVIRONMENT:'preview',EG_PREVIEW_READY:'true',EG_AUTH_ENABLED:'true',EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:'fixture-client',GITHUB_CLIENT_SECRET:'fixture-secret',EG_PREVIEW_TICK_SECRET:'x'.repeat(32),EG_AGW18_PREFLIGHT_ENABLED:'true',EG_RELEASE_SHA:head,EG_AGW14_APP_ID:String(app.app_id),EG_AGW14_INSTALLATION_ID:String(app.installation_id),EG_AGW14_APP_PRIVATE_KEY:pem,DB:{prepare(sql){assert.equal(sql,'SELECT value FROM eg_preview_identity WHERE id=1');reads++;return {first:async()=>({value:'execution-guard-preview-v1'})}}},OAUTH_KV:{get:async k=>{assert.equal(k,'eg:preview:identity');return 'execution-guard-preview-v1'}}},get reads(){return reads}};}
