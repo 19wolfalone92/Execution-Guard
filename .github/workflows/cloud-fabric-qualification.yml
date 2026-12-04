@@ -681,3 +681,57 @@ jobs:
           node qualification/agw9-workerd.mjs
           cp -R .agw9-build .oauth-build
           EG_TEST_PREVIEW=1 EG_TEST_MACHINE_PREFLIGHT=1 node qualification/oauth-runtime.mjs
+
+  bundle-witness-agw19:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '0a492815f47d3eb2a510e21be2dcd0b64ca2851b' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Confirm workflow-only change from qualified source
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = '0a492815f47d3eb2a510e21be2dcd0b64ca2851b'
+          test "$(git rev-parse HEAD^1^{tree})" = '8f12cbe2d3667e17a1a26b4a8032947e4d742bb7'
+          test "$(git diff --name-only HEAD^1 HEAD)" = '.github/workflows/cloud-fabric-qualification.yml'
+      - name: Produce and verify reproducible deployable module (dry-run only)
+        run: |
+          set -eu
+          npm ci --ignore-scripts --no-audit --no-fund
+          export CI=true
+          npx --no-install wrangler deploy --dry-run --outdir .agw19-bundle-a
+          npx --no-install wrangler deploy --dry-run --outdir .agw19-bundle-b
+          mkdir -p "$RUNNER_TEMP/agw19-witness"
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          a,b=pathlib.Path('.agw19-bundle-a'),pathlib.Path('.agw19-bundle-b')
+          names=lambda p: sorted(x.name for x in p.iterdir() if x.is_file() and x.suffix in ('.js','.mjs'))
+          assert names(a)==names(b) and len(names(a))==1, "expected exactly one runtime module"
+          name=names(a)[0]
+          data=(a/name).read_bytes()
+          assert data==(b/name).read_bytes(), "nonreproducible runtime module"
+          assert 0<len(data)<1000000, "module size bound"
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'agw19-witness'
+          (out/'gateway.js').write_bytes(data)
+          sha=lambda x: hashlib.sha256(x).hexdigest()
+          git=lambda *args: subprocess.check_output(['git',*args],text=True).strip()
+          meta={'schema':'agw19-bundle-witness-v1','head':git('rev-parse','HEAD'),'tree':git('rev-parse','HEAD^{tree}'),'qualified_parent':git('rev-parse','HEAD^1'),'qualified_parent_tree':git('rev-parse','HEAD^1^{tree}'),'repository_id':1471469300,'run_id':int(os.environ['GITHUB_RUN_ID']),'attempt':int(os.environ['GITHUB_RUN_ATTEMPT']),'source_module_name':name,'upload_module_name':'gateway.js','bytes':len(data),'sha256':sha(data),'lock_sha256':sha(pathlib.Path('package-lock.json').read_bytes()),'reproducible_builds':2,'node':subprocess.check_output(['node','--version'],text=True).strip(),'cloud_mutations':0,'dispatches':0}
+          (out/'manifest.json').write_text(json.dumps(meta,sort_keys=True,indent=2)+'\n')
+          print('AGW19_BUNDLE_WITNESS '+json.dumps(meta,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agw19-runtime-module-witness
+          path: ${{ runner.temp }}/agw19-witness/
+          if-no-files-found: error
+          retention-days: 7
