@@ -194,8 +194,10 @@ try{
     reply(api+"/git/commits/"+head,{sha:head,tree:{sha:tree}},{headers:h});
     for(const ref of ["main",head])reply(api+"/contents/"+workflow+"?ref="+ref,{type:"file",path:workflow,sha:"309897dc9033bf0a1e11a9ef8d0fb8aa8c7d1503"},{headers:h});
     reply("/installation/token",null,{method:"DELETE",headers:h,status:204});
+    // A new grant for the same client can supersede an earlier grant.
+    const writeFlow=await issue("eg:read eg:write");const writeTokens=await json(await exchange(writeFlow.code));
     const started=performance.now();
-    const response=await tool(tokens.access_token,machineName);
+    const response=await tool(writeTokens.access_token,machineName);
     const elapsed=performance.now()-started;
     const r=value(response);
     ok(!response.isError&&r.status==="VERIFIED"&&r.tree===tree&&r.actor_id==="123456","workerd executes exact RSA-backed preflight through real OAuth gate");
