@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
 import { createHash, generateKeyPairSync, verify as verifySignature } from "node:crypto";
 import { readFileSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,9 @@ const preview=process.env.EG_TEST_PREVIEW==="1";
 const adminTest=process.env.EG_TEST_ADMIN_GATEWAY==="1";
 const outputTest=process.env.EG_TEST_OUTPUT_SCHEMAS==="1";
 const preflightTest=process.env.EG_TEST_MACHINE_PREFLIGHT==="1";
+const browserPreflight=process.env.EG_TEST_BROWSER_PREFLIGHT==="1";
+assert.ok(!browserPreflight||preflightTest,"browser requires Preflight fixture");
+const fixtureVersion="00000000-0000-4000-8000-000000000001";
 assert.ok(!preflightTest||preview&&!adminTest&&!outputTest&&!process.env.EG_BASELINE_BUNDLE,"preflight requires isolated Preview fixture");
 assert.ok(!outputTest||adminTest&&preview,"output qualification requires admin Preview");
 const outputCoverage=new Map(),outputSamples=[],outputValidationMs=[];
@@ -36,7 +40,7 @@ const options=scriptPath=>({
   // This is a test-only cap; production Wrangler configuration is unchanged.
   compatibilityDate:config.compatibility_date>"2026-08-06"?"2026-08-06":config.compatibility_date,
   compatibilityFlags:config.compatibility_flags,
-  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),...(outputTest?{EG_OUTPUT_SCHEMAS_ENABLED:"true"}:{}),...(preflightTest?{EG_AGW18_PREFLIGHT_ENABLED:"true",EG_AGW14_APP_ID:"6042433",EG_AGW14_INSTALLATION_ID:"188646393",EG_AGW14_APP_PRIVATE_KEY:preflightKey.privateKey.export({format:"pem",type:"pkcs8"}).toString()}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
+  bindings:{EG_AUTH_ENABLED:"true",EG_OWNER_GITHUB_ID:owner,GITHUB_CLIENT_ID:"qualification-client",GITHUB_CLIENT_SECRET:"qualification-secret",...(preview?{EG_ENVIRONMENT:"preview",EG_PREVIEW_READY:"true",EG_PREVIEW_TICK_SECRET:testTickSecret,EG_PREVIEW_BROWSER_QUALIFICATION:"true",...(adminTest?{EG_ADMIN_GATEWAY_ENABLED:"true"}:{}),...(outputTest?{EG_OUTPUT_SCHEMAS_ENABLED:"true"}:{}),...(preflightTest?{EG_AGW18_PREFLIGHT_ENABLED:"true",CF_VERSION_METADATA:{id:fixtureVersion},EG_AGW14_APP_ID:"6042433",EG_AGW14_INSTALLATION_ID:"188646393",EG_AGW14_APP_PRIVATE_KEY:preflightKey.privateKey.export({format:"pem",type:"pkcs8"}).toString()}:{}),EG_RELEASE_SHA:"b".repeat(40)}:{})},
   kvNamespaces:["OAUTH_KV"],d1Databases:["DB"],fetchMock:mock,cf:false
 });
 let mf=new Miniflare(options(baselinePath||candidatePath));
@@ -195,11 +199,47 @@ try{
     for(const ref of ["main",head])reply(api+"/contents/"+workflow+"?ref="+ref,{type:"file",path:workflow,sha:"309897dc9033bf0a1e11a9ef8d0fb8aa8c7d1503"},{headers:h});
     reply("/installation/token",null,{method:"DELETE",headers:h,status:204});
     // A new grant for the same client can supersede an earlier grant.
-    const writeFlow=await issue("eg:read eg:write");const writeTokens=await json(await exchange(writeFlow.code));
     const started=performance.now();
-    const response=await tool(writeTokens.access_token,machineName);
+    let response,r;
+    if(browserPreflight){
+      const page=await call("/qualification/oauth");assert.equal(page.status,200);
+      const html=await page.text(),browserId=html.match(/name="client-id" content="([^"]+)"/)?.[1];
+      assert.ok(browserId&&html.includes('id="preflight"'));
+      const scriptResponse=await call("/qualification/oauth.js");assert.equal(scriptResponse.status,200);
+      const scriptText=await scriptResponse.text();
+      const nodes=Object.fromEntries(["status","result","start","preflight"].map(k=>[k,{textContent:"",disabled:false}]));
+      const storage=new Map(),sessionStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+      const location={origin:host,pathname:"/qualification/oauth",search:"",assign(path){this.next=path;}};
+      let preflightCalls=0,versionCalls=0;
+      const browserFetch=async(path,opt={})=>{
+        if(path==="/qualification/version")versionCalls++;
+        if(path==="/mcp-private"&&JSON.parse(opt.body).params?.name===machineName)preflightCalls++;
+        // Request bodies, OAuth responses and cookies go through actual workerd.
+        const options={...opt};delete options.signal;delete options.cache;
+        return call(path,options);
+      };
+      const executeScript=()=>runInNewContext(scriptText,{document:{getElementById:k=>nodes[k],querySelector:q=>({content:q.includes("preflight-head")?head:browserId})},location,history:{replaceState(){location.search="";}},sessionStorage,fetch:browserFetch,URLSearchParams,crypto,TextEncoder,AbortSignal,btoa,setTimeout,console});
+      executeScript();assert.equal(typeof nodes.preflight.onclick,"function");nodes.preflight.onclick();
+      for(let i=0;i<100&&!location.next;i++)await new Promise(r=>setTimeout(r,10));
+      assert.ok(location.next);const consent=await call(location.next);assert.equal(consent.status,200);
+      const handle=(await consent.text()).match(/name="handle" value="([^"]+)"/)?.[1];assert.ok(handle);
+      const jar=cookies(consent);const approval=await call("/authorize",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Cookie:cookieHeader(jar)},body:form({decision:"approve",handle})});
+      assert.equal(approval.status,303);cookies(approval,jar);
+      const target=new URL(approval.headers.get("Location"));assert.equal(target.origin,"https://github.com");
+      fakeGitHub(Number(owner));const returned=await callback({jar,state:target.searchParams.get("state")});assert.equal(returned.status,302);
+      const ret=new URL(returned.headers.get("Location"));assert.equal(ret.origin+ret.pathname,host+"/qualification/oauth/return");
+      location.pathname=ret.pathname;location.search=ret.search;delete location.next;
+      executeScript();for(let i=0;i<1000&&!nodes.result.textContent&&!nodes.status.textContent.includes("остановлена");i++)await new Promise(r=>setTimeout(r,10));
+      assert.ok(nodes.result.textContent,"browser receipt missing: "+nodes.status.textContent);
+      r=JSON.parse(nodes.result.textContent);response={isError:r.status!=="VERIFIED",content:[{text:nodes.result.textContent}]};
+      ok(r.oauth_grant_revoked===true,"browser OAuth grant revoked through real workerd");
+      ok(preflightCalls===1&&versionCalls===2&&r.machine_call_started&&r.machine_response_received&&!r.manual_reconcile_required,"explicit browser action calls Preflight once with release pin");
+      ok(!storage.has("eg-q-state")&&!location.search,"browser callback clears OAuth state and URL");
+    }else{
+      const writeFlow=await issue("eg:read eg:write");const writeTokens=await json(await exchange(writeFlow.code));
+      response=await tool(writeTokens.access_token,machineName);r=value(response);
+    }
     const elapsed=performance.now()-started;
-    const r=value(response);
     console.log('AGW18_PREFLIGHT_TRACE '+JSON.stringify({status:r.status,stage:r.stage,github_requests:r.github_requests,signed,revoked:r.credential_revoked,isError:response.isError}));
     ok(!response.isError&&r.status==="VERIFIED"&&r.tree===tree&&r.actor_id==="123456","workerd executes exact RSA-backed preflight through real OAuth gate");
     ok(signed>=2,"workerd-generated JWT signature independently verified");

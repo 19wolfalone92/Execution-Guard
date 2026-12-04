@@ -735,3 +735,57 @@ jobs:
           path: ${{ runner.temp }}/agw19-witness/
           if-no-files-found: error
           retention-days: 7
+
+  browser-preflight-agw21:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == 'db2fdafc435f4785ac8a13e2e7bd1517cb62e5bc' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Exact source and full regression
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = 'db2fdafc435f4785ac8a13e2e7bd1517cb62e5bc'
+          test "$(git rev-parse HEAD^1^{tree})" = '1554dacf09921ce1475017b0e1743b2506af1aaa'
+          test "$(git diff --name-only HEAD^1 HEAD | sort)" = "$(printf '%s\n' '.github/workflows/cloud-fabric-qualification.yml' 'preview-browser.mjs' 'qualification/oauth-runtime.mjs' 'test/agw21-browser-preflight.test.mjs' | sort)"
+          test "$(git hash-object preview-browser.mjs)" = '9ba9eb5511d1b7b40ee5bad1391c735df97a9b02'
+          test "$(git hash-object qualification/oauth-runtime.mjs)" = 'dae96516c19a187ddcfe16c17681ad5ffdb52e35'
+          test "$(git hash-object test/agw21-browser-preflight.test.mjs)" = '08aeac7400166d13efddf31c3cfac5ca9060a156'
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Reproducible browser-only bundle and actual workerd OAuth qualification
+        run: |
+          set -eu
+          npx --no-install wrangler deploy --dry-run --outdir .agw21-build
+          npx --no-install wrangler deploy --dry-run --outdir .oauth-build
+          cmp .agw21-build/gateway.js .oauth-build/gateway.js
+          EG_TEST_PREVIEW=1 EG_TEST_MACHINE_PREFLIGHT=1 EG_TEST_BROWSER_PREFLIGHT=1 node qualification/oauth-runtime.mjs
+          EG_TEST_PREVIEW=1 node qualification/oauth-runtime.mjs
+          mkdir -p "$RUNNER_TEMP/agw21-witness"
+          python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          data=pathlib.Path('.oauth-build/gateway.js').read_bytes()
+          assert 0<len(data)<1000000
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'agw21-witness'
+          (out/'gateway.js').write_bytes(data)
+          git=lambda *a:subprocess.check_output(['git',*a],text=True).strip()
+          meta={'schema':'agw21-browser-witness-v1','head':git('rev-parse','HEAD'),'tree':git('rev-parse','HEAD^{tree}'),'parent':git('rev-parse','HEAD^1'),'run_id':int(os.environ['GITHUB_RUN_ID']),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),'reproducible_builds':2,'scope':'workerd OAuth plus GitHub fixtures; no deployment or real machine tokens'}
+          (out/'manifest.json').write_text(json.dumps(meta,sort_keys=True,indent=2)+'\n')
+          print('AGW21_BROWSER_BUNDLE '+json.dumps(meta,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agw21-browser-runtime-witness
+          path: ${{ runner.temp }}/agw21-witness/
+          if-no-files-found: error
+          retention-days: 7
