@@ -65,20 +65,27 @@ const appConfig=a=>exact(a,['app_id','installation_id','private_key_pem'])&&inte
 const permissions={actions:'write',contents:'read',metadata:'read'};
 const tokenFormat=t=>typeof t==='string'&&t.startsWith('ghs_')&&t.length>=24&&t.length<=8192&&/^[A-Za-z0-9._-]+$/.test(t);
 const encoded=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function mintPilotCredential(app,expectedActor,now,fetcher,onIssued=()=>{}){
+async function mintPilotCredential(app,expectedActor,now,fetcher,onIssued=()=>{},trace=()=>{}){
  if(!appConfig(app)||!integer(now))return null;
+ trace('key_import');
  const key=createPrivateKey(app.private_key_pem);
+ trace('key_details');
  const bits=key.asymmetricKeyDetails?.modulusLength;
  if(key.asymmetricKeyType!=='rsa'||!integer(bits)||bits<2048||bits>4096)return null;
+ trace('jwt_sign');
  const sec=Math.floor(now/1000), message=encoded({alg:'RS256',typ:'JWT'})+'.'+encoded({iat:sec-60,exp:sec+480,iss:String(app.app_id)});
  const jwt=message+'.'+sign('RSA-SHA256',Buffer.from(message),key).toString('base64url');
  const url='https://api.github.com/app/installations/'+app.installation_id;
+ trace('installation');
  const installation=(await getJSON(fetcher,url,jwt)).data;
  if(installation.id!==app.installation_id||installation.app_id!==app.app_id||String(installation.account?.id)!==OWNER_ID||installation.repository_selection!=='selected'||installation.suspended_at!==null||typeof installation.app_slug!=='string'||!/^[a-z0-9][a-z0-9-]{0,99}$/.test(installation.app_slug)||!exact(installation.permissions,Object.keys(permissions))||Object.keys(permissions).some(k=>installation.permissions[k]!==permissions[k]))return null;
+ trace('bot_actor');
  const bot=(await getJSON(fetcher,'https://api.github.com/users/'+encodeURIComponent(installation.app_slug+'[bot]'))).data;
  if(bot.type!=='Bot'||!integer(bot.id)||String(bot.id)===OWNER_ID||(expectedActor!==null&&String(bot.id)!==expectedActor)||bot.login!==installation.app_slug+'[bot]')return null;
+ trace('token_issue');
  const response=await fetcher(url+'/access_tokens',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...baseHeaders,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify({repository_ids:[REPO_ID],permissions})});
  if(response.status!==201){await response.body?.cancel().catch(()=>{});return null;}
+ trace('token_claims');
  const data=await boundedJSON(response,65536), expiry=Date.parse(data.expires_at);
  // Retain a recognized issued token for cleanup even when its claims fail closed.
  if(tokenFormat(data.token))onIssued(data.token);
@@ -109,7 +116,7 @@ export async function pilotMachinePreflight(app,head,{clock=Date.now,fetcher=pla
    return fetcher(url,opt);
  };
  try{
-   credential=await mintPilotCredential(app,null,clock(),boundedFetch,token=>{issuedToken=token;});
+   credential=await mintPilotCredential(app,null,clock(),boundedFetch,token=>{issuedToken=token;},s=>{stage=s;});
    if(!credential)throw Error('machine_identity');
    const get=async url=>(await getJSON(boundedFetch,url,credential.token)).data;
    stage='repository';const repo=await get(API);

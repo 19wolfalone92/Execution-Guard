@@ -200,6 +200,7 @@ try{
     const response=await tool(writeTokens.access_token,machineName);
     const elapsed=performance.now()-started;
     const r=value(response);
+    console.log('AGW18_PREFLIGHT_TRACE '+JSON.stringify({status:r.status,stage:r.stage,github_requests:r.github_requests,signed,revoked:r.credential_revoked,isError:response.isError}));
     ok(!response.isError&&r.status==="VERIFIED"&&r.tree===tree&&r.actor_id==="123456","workerd executes exact RSA-backed preflight through real OAuth gate");
     ok(signed>=2,"workerd-generated JWT signature independently verified");
     ok(r.credential_revoked&&r.github_requests===10&&r.dispatches===0&&!r.slot_reserved&&!r.permit_consumed,"bounded installation token issue and revoke; no dispatch or permit");

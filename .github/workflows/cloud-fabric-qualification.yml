@@ -646,7 +646,7 @@ jobs:
           node qualification/agw9-workerd.mjs
 
   machine-preflight-agw18:
-    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == 'e3263fec110c1af1e2cd6209bbefa48a6563f236' && github.run_attempt == 1
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.event.before == '46c4081cd60513f0a6507518e2d67ea98c3c18e5' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -664,7 +664,7 @@ jobs:
       - name: AGW18 preflight and full regression (fixture credentials only)
         run: |
           set -eu
-          test "$(git rev-parse HEAD^1)" = 'e3263fec110c1af1e2cd6209bbefa48a6563f236'
+          test "$(git rev-parse HEAD^1)" = '46c4081cd60513f0a6507518e2d67ea98c3c18e5'
           printf 'AGW18_HEAD=%s\nAGW18_TREE=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
           sha256sum cloud-machine-pilot.mjs private.mjs test/agw18-preflight.test.mjs
           npm ci --ignore-scripts --no-audit --no-fund
