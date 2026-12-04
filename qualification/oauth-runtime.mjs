@@ -186,7 +186,7 @@ try{
     const reply=(path,body,{method="GET",headers={},status=200}={})=>gh.intercept({path,method,headers}).reply(status,body===null?"":JSON.stringify(body),{headers:{"content-type":"application/json"}});
     reply(installation,{id:188646393,app_id:6042433,account:{id:Number(owner)},repository_selection:"selected",suspended_at:null,app_slug:"fixture-pilot",permissions},{headers:{authorization:jwtMatcher}});
     reply("/users/fixture-pilot%5Bbot%5D",{id:123456,type:"Bot",login:"fixture-pilot[bot]"});
-    gh.intercept({path:installation+"/access_tokens",method:"POST",headers:{authorization:jwtMatcher},body:v=>{try{const x=JSON.parse(v);return JSON.stringify(x.repository_ids)==="[1471469300]"&&x.permissions.actions==="write"&&x.permissions.contents==="read"&&x.permissions.metadata==="read"&&Object.keys(x.permissions).length===3;}catch{return false;}}}).reply(201,JSON.stringify({token,expires_at:new Date(Date.now()+180000).toISOString(),repository_selection:"selected",repositories:[{id:rid,full_name:repo}],permissions}),{headers:{"content-type":"application/json"}});
+    gh.intercept({path:installation+"/access_tokens",method:"POST",headers:{authorization:jwtMatcher},body:JSON.stringify({repository_ids:[rid],permissions})}).reply(201,JSON.stringify({token,expires_at:new Date(Date.now()+180000).toISOString(),repository_selection:"selected",repositories:[{id:rid,full_name:repo}],permissions}),{headers:{"content-type":"application/json"}});
     const h={authorization:"Bearer "+token};
     reply(api,{id:rid,full_name:repo,private:false,default_branch:"main"},{headers:h});
     reply(api+"/actions/workflows/439493849",{id:439493849,path:workflow,state:"active"},{headers:h});
