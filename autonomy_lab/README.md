@@ -20,3 +20,6 @@ Manager/Planner submit typed work against expected project HEAD/revision. Resear
 ## Release posture
 
 No changes to Worker, lockfile, Production, Preview, Main or administrative gateway branch. No new infrastructure or paid services. GitHub CI only on this experimental branch using standard public repository runner, no machine dispatch. Existing parent criteria (338 scoped historical entries, original missing historical definitions not reconstructed) retained in checkpoint archives. The prior 482 diagnostic tests and AGW24 32-contract model are not silently replaced by the new module. Real Browser OAuth separately BLOCKED; Heavy Executor NOT_CONNECTED; production integration prohibited.
+
+## Dependency audit follow-up
+Initial PR CI found GHSA-37g9-w4hg-h9qr (ws 8.21.0 through Miniflare/Wrangler dev dependencies). The experimental branch proposes a single dev-only ws@8.23.0 override. Pinned upstream d3872194f8f82e30732e6fbd89ea8cd4014b3474, no new runtime dependency or lifecycle script execution. Before installation CI verifies official registry SRI and all 19 package file blob hashes. Full audit and exact original Worker module digest must pass; failure is a release blocker. No changes to the administrative gateway branch or deployed binary.

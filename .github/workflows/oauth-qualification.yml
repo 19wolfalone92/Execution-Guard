@@ -20,6 +20,14 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - name: Verify the one new dev dependency against pinned upstream source (no scripts)
+        if: github.head_ref == 'qualification/autonomy-lab-20261206'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ws-witness"
+          npm view ws@8.23.0 dist --json --registry=https://registry.npmjs.org > "$RUNNER_TEMP/ws-witness/dist.json"
+          npm pack ws@8.23.0 --ignore-scripts --json --registry=https://registry.npmjs.org --pack-destination "$RUNNER_TEMP/ws-witness" > "$RUNNER_TEMP/ws-witness/pack.json"
+          python3 autonomy_lab/verify_ws.py "$RUNNER_TEMP/ws-witness/ws-8.23.0.tgz" "$RUNNER_TEMP/ws-witness/dist.json"
       - name: Install exact production and runtime testing dependency graph
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Report dependency audit details
