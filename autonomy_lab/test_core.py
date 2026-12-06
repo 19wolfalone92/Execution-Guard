@@ -74,6 +74,20 @@ class Contracts(unittest.TestCase):
     def test_global_budget(self):
         # Controlled fixture near cap; never expose budget mutation to an agent.
         self.p.db.execute('UPDATE control SET spent=?',(GLOBAL_BUDGET,)); t=self.queue(); self.assertRaises(Denied,self.p.claim,'engineer-a','p',t)
+    def test_expired_lease_is_terminal_when_project_budget_is_exhausted(self):
+        self.p.create_project('owner','q',HEAD,1,POLICY,list(ROLES))
+        lease=self.claim(p='q')
+        self.t=111
+        self.assertEqual(self.p.recover('governor'),1)
+        self.assertEqual(self.p.task('q',lease.task)['state'],'REJECTED')
+        self.assertEqual(self.p.recover('manager'),0)
+    def test_expired_lease_is_terminal_when_global_budget_is_exhausted(self):
+        self.p.db.execute('UPDATE control SET spent=?',(GLOBAL_BUDGET-1,))
+        lease=self.claim()
+        self.t=111
+        self.assertEqual(self.p.recover('governor'),1)
+        self.assertEqual(self.p.task('p',lease.task)['state'],'REJECTED')
+        self.assertEqual(self.p.recover('manager'),0)
     def test_one_live_per_actor(self):
         self.claim(); t=self.queue(key='y'); self.assertRaises(Denied,self.p.claim,'engineer-a','p',t)
     def test_no_scope_inheritance(self):

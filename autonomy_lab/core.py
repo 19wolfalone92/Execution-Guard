@@ -107,10 +107,16 @@ class Platform:
     def recover(self,actor):
         self.role(actor,'Manager','Resource Governor'); n=0
         with self.tx():
-            self.active(); now=self.now()
+            control=self.active(); now=self.now()
             for r in self.db.execute("SELECT * FROM task WHERE state='RUNNING' AND expires<=?",(now,)).fetchall():
-                if actor!='owner' and actor not in json.loads(self.project(r['project'])['members']): continue
-                state='QUEUED' if r['attempts']<MAX_ATTEMPTS else 'REJECTED'
+                project=self.project(r['project'])
+                if actor not in json.loads(project['members']): continue
+                can_retry=(
+                    r['attempts']<MAX_ATTEMPTS
+                    and project['spent']+UNIT_COST<=project['budget']
+                    and control['spent']+UNIT_COST<=GLOBAL_BUDGET
+                )
+                state='QUEUED' if can_retry else 'REJECTED'
                 self.db.execute('UPDATE task SET state=?,actor=NULL,expires=NULL WHERE id=?',(state,r['id'])); self.event(r['project'],'expired',{'task':r['id'],'state':state}); n+=1
         return n
     def claim(self,actor,p,t,ttl=10):
@@ -132,11 +138,14 @@ class Platform:
         with self.tx():
             r,now=self.live(actor,l); self.db.execute('UPDATE task SET expires=? WHERE id=?',(now+ttl,l.task)); self.event(l.project,'heartbeat',{'task':l.task,'fence':l.fence})
     def finish(self,actor,l,result):
-        # Worker output is untrusted data; no authority or executable fields accepted.
         validate_result(result)
-        raw=canonical(result); h=digest(result)
+        # Bind the stored bytes, candidate check and digest to a single serialized result.
+        raw=canonical(result)
+        candidate=json.loads(raw)
+        validate_result(candidate)
+        h=hashlib.sha256(raw.encode()).hexdigest()
         with self.tx():
-            r,_=self.live(actor,l); require(result['algorithm']==json.loads(r['spec'])['algorithm'],'candidate mismatch')
+            r,_=self.live(actor,l); require(candidate['algorithm']==json.loads(r['spec'])['algorithm'],'candidate mismatch')
             self.db.execute("UPDATE task SET state='SUBMITTED',artifact=?,artifact_hash=?,expires=NULL WHERE id=?",(raw,h,l.task)); self.event(l.project,'submitted',{'task':l.task,'hash':h}); return h
     def test_candidate(self,actor,p,t):
         self.role(actor,'Tester')

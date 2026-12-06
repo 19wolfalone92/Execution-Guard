@@ -1,0 +1,63 @@
+name: AGW26 isolated-branch regression
+on:
+  push:
+    branches: [qualification/agw26-executor-20261206]
+permissions:
+  contents: read
+concurrency:
+  group: agw26-executor-20261206
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository_id == '1471469300' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Pin experimental source and record runner capacity
+        run: |
+          mkdir -p .agw26-evidence
+          test "$(git rev-parse HEAD^1)" = a6de1fb7b156e7b4276915d189bfa3eed3c4c55f
+          test "$(git rev-parse HEAD^1^{tree})" = 5939e228a0c308a7d639c850758ce6c6773356de
+          git diff --name-only HEAD^1 HEAD | python3 -c 'import sys; p=sys.stdin.read().splitlines(); assert p and all(x.startswith("qualification/agw26-local/") or x in ("autonomy_lab/core.py", "autonomy_lab/test_core.py", ".github/workflows/agw26-executor-qualification.yml") for x in p)'
+          git rev-parse HEAD HEAD^{tree} | tee .agw26-evidence/source.txt
+          { nproc; free -m; df -m .; uname -sm; python3 --version; node --version; } | tee .agw26-evidence/runner.txt
+      - name: Run existing and new offline Python tests
+        run: |
+          set -o pipefail
+          python3 -m py_compile qualification/agw26-local/{fixture_process,linux_executor,llama_provider,qualify}.py
+          python3 -W error::ResourceWarning -m unittest discover -s autonomy_lab -v 2>&1 | tee .agw26-evidence/autonomy.log
+          python3 -W error::ResourceWarning -m unittest discover -s administrative_gateway -v 2>&1 | tee .agw26-evidence/administrative.log
+      - name: Verify the pinned dev package before install
+        run: |
+          set -o pipefail
+          npm view ws@8.23.0 dist --json --registry=https://registry.npmjs.org > .agw26-evidence/ws-dist.json
+          npm pack ws@8.23.0 --ignore-scripts --registry=https://registry.npmjs.org --pack-destination .agw26-evidence
+          python3 autonomy_lab/verify_ws.py .agw26-evidence/ws-8.23.0.tgz .agw26-evidence/ws-dist.json | tee .agw26-evidence/ws-provenance.json
+      - name: Audit dependencies and qualify the local Worker
+        run: |
+          set -o pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --json > .agw26-evidence/npm-audit-full.json
+          npm audit --omit=dev --json > .agw26-evidence/npm-audit-prod.json
+          node --test --test-concurrency=2 2>&1 | tee .agw26-evidence/node.log
+          npx --no-install wrangler deploy --dry-run --outdir .oauth-build
+          echo '14d323da3be4a2d0a2c82c53cbdf422ad86a891b4c3aa025967ca317ceba923b  .oauth-build/gateway.js' | sha256sum -c | tee .agw26-evidence/worker.txt
+          EG_TEST_PREVIEW=1 EG_TEST_MACHINE_PREFLIGHT=1 EG_TEST_BROWSER_PREFLIGHT=1 node qualification/oauth-runtime.mjs | tee .agw26-evidence/workerd.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: agw26-isolated-source-regression
+          path: .agw26-evidence/
+          include-hidden-files: true
+          retention-days: 7
