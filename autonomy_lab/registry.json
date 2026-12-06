@@ -1,0 +1,14 @@
+{
+  "scope": "read-only observations; no authorization, queue dispatch or write to real projects; heads observed 2026-12-06",
+  "projects": [
+    {"id":"williams-bot","repo":"19wolfalone92/Williams","branch":"architecture/reconstruction-safety-performance-20261124","revision":125,"head":"1bd5a3567b5158f2931220b8b8fdca664f8b4206","index_head":"2aafe5298a1be28f5e54cc595ea1dd64e2148661","status":"STALE_INDEX","next":"Reconcile current source and unresolved qualification evidence before proposing work."},
+    {"id":"wolfie-english","repo":"19wolfalone92/English","branch":"recovery/wolfie-speech-integrated-cp84-20261201","revision":142,"head":"6ba40166d367130612fe5bce5aeb99c2f3667a7c","status":"CHECKPOINT_MATCH_NO_GO","next":"Recover newer qualification evidence if available; independently reconcile grammar quality and mobile runtime."},
+    {"id":"two-worlds-studio","repo":"19wolfalone92/Two-Worlds-Studio","branch":"feature/studio-native-recliner-photo-20261124","revision":23,"head":"ea45d656f155263aebce8f1a29207e214fb8039c","status":"CHECKPOINT_MATCH_NO_GO","next":"Read-only verify free storage and qualified pilot prerequisites before any GPU submission."},
+    {"id":"execution-guard","repo":"19wolfalone92/Execution-Guard","branch":"feature/administrative-gateway-agw1-20261202","revision":42,"head":"b7949316407b04d0a83b831fd4648e51baac707f","status":"CHECKPOINT_MATCH_NO_GO","next":"Qualify independent hosted trust boundary, full CPU and same-tick integrity, owner OAuth separately."},
+    {"id":"execution-guard-github","repo":"19wolfalone92/execution-guard-github","branch":"feature/control-plane-v0.1.0","head":"87f45928c07abc6169f2436de2264f2a00e287bb","status":"INDEX_MATCH_ONLY"},
+    {"id":"williams-ai","repo":"19wolfalone92/williams-ai","branch":"research/williams-ai-source-sft-v6-20261124","head":"35c6bde9b31d5cfde16d34e682031c35b6ba36f8","status":"INDEX_MATCH_ONLY"},
+    {"id":"execution-guard-lab","repo":"19wolfalone92/execution-guard-lab","branch":"release/native-sites-1.0.0","head":"ee31f26331d8e7303f7f1b691d461326551f9658","status":"INDEX_MATCH_ONLY"},
+    {"id":"execution-bridge","repo":"19wolfalone92/execution-bridge","branch":"dev/signed-diagnostics-20261124","head":"d2a7e3359750435b189cc1ec8387a79b47270135","status":"INDEX_MATCH_ONLY"}
+  ],
+  "default_scope": {"enabled":false,"budget":0,"queue":[],"owner":"unassigned pending admission","permissions":[],"evidence":"historical read only","constraints":["no production mutations","no cross-project writes","no paid resources","no dispatch","reconcile head and revision before planning"]}
+}
