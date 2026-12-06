@@ -1,0 +1,76 @@
+name: Autonomous engineering offline lab qualification
+on:
+  push:
+    branches: [qualification/autonomy-lab-20261206]
+    paths: ['autonomy_lab/**', '.github/workflows/autonomy-lab-qualification.yml']
+permissions:
+  contents: read
+concurrency:
+  group: autonomy-lab-20261206
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository_id == '1471469300' && github.repository == '19wolfalone92/Execution-Guard' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Pin scope and source; no runtime changes
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = 'd4908ed2a81963325ff8501781f8a432a5fd46ef'
+          test "$(git rev-parse HEAD^1^{tree})" = '970454511c6585d124b0fc7eb1607da3a46c32a0'
+          git diff --name-only HEAD^1 HEAD | python3 -c 'import sys; p=sys.stdin.read().splitlines(); assert p and all(x.startswith("autonomy_lab/") or x in (".github/workflows/autonomy-lab-qualification.yml", ".github/workflows/oauth-qualification.yml", "package.json", "package-lock.json") for x in p)'
+          mkdir -p "$RUNNER_TEMP/autonomy-evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/autonomy-evidence/source.txt"
+          git diff --binary HEAD^1 HEAD > "$RUNNER_TEMP/autonomy-evidence/candidate.patch"
+      - name: Offline contracts and bounded synthetic experiment
+        run: |
+          set -euo pipefail
+          python3 -W error::ResourceWarning -m unittest discover -s autonomy_lab -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/autonomy-evidence/autonomy.log"
+          python3 autonomy_lab/demo.py | tee "$RUNNER_TEMP/autonomy-evidence/demo.json"
+      - name: Verify the one new dev dependency against pinned upstream source (no scripts)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ws-witness"
+          npm view ws@8.23.0 dist --json --registry=https://registry.npmjs.org > "$RUNNER_TEMP/ws-witness/dist.json"
+          npm pack ws@8.23.0 --ignore-scripts --json --registry=https://registry.npmjs.org --pack-destination "$RUNNER_TEMP/ws-witness" > "$RUNNER_TEMP/ws-witness/pack.json"
+          python3 autonomy_lab/verify_ws.py "$RUNNER_TEMP/ws-witness/ws-8.23.0.tgz" "$RUNNER_TEMP/ws-witness/dist.json" | tee "$RUNNER_TEMP/autonomy-evidence/ws-verified.json"
+      - name: Full existing Node and Python regressions
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls ws --all | tee "$RUNNER_TEMP/autonomy-evidence/ws-dependency.txt"
+          npm audit --audit-level=high | tee "$RUNNER_TEMP/autonomy-evidence/audit.log"
+          npm audit --omit=dev --audit-level=high | tee "$RUNNER_TEMP/autonomy-evidence/audit-production.log"
+          npm test 2>&1 | tee "$RUNNER_TEMP/autonomy-evidence/node.log"
+          python3 -W error::ResourceWarning -m unittest discover -s administrative_gateway 2>&1 | tee "$RUNNER_TEMP/autonomy-evidence/admin.log"
+      - name: Exact unchanged Worker module and local workerd qualification (fixture only)
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler deploy --dry-run --outdir .oauth-build
+          echo '14d323da3be4a2d0a2c82c53cbdf422ad86a891b4c3aa025967ca317ceba923b  .oauth-build/gateway.js' | sha256sum -c -
+          EG_TEST_PREVIEW=1 EG_TEST_MACHINE_PREFLIGHT=1 EG_TEST_BROWSER_PREFLIGHT=1 node qualification/oauth-runtime.mjs | tee "$RUNNER_TEMP/autonomy-evidence/browser.log"
+          EG_TEST_PREVIEW=1 node qualification/oauth-runtime.mjs | tee "$RUNNER_TEMP/autonomy-evidence/preview.log"
+          EG_TEST_PREVIEW=1 EG_TEST_ADMIN_GATEWAY=1 EG_TEST_OUTPUT_SCHEMAS=1 node qualification/oauth-runtime.mjs | tee "$RUNNER_TEMP/autonomy-evidence/admin-workerd.log"
+      - name: Evidence digests
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/autonomy-evidence"
+          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: autonomy-lab-evidence
+          path: ${{ runner.temp }}/autonomy-evidence/
+          if-no-files-found: error
+          retention-days: 7
