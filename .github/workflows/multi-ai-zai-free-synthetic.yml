@@ -1,0 +1,72 @@
+name: Multi-AI Z.ai free synthetic evidence
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/multi-ai-zai-free-synthetic.yml]
+permissions: {}
+concurrency:
+  group: multi-ai-zai-free-synthetic
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: One fixed synthetic request (no checkout, tools, fallback or retries)
+        env:
+          ZAI: ${{ secrets.ZAI }}
+        run: |
+          python3 - <<'PY'
+          import json, os, socket, time
+          from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+          from urllib.error import HTTPError, URLError
+
+          def finish(status, **extra):
+              print(json.dumps({"provider": "ZAI", "model": "glm-4.7-flash", "status": status, **extra}, sort_keys=True))
+              raise SystemExit(0 if status == "PASS" else 1)
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          key = os.environ.get("ZAI")
+          if not key:
+              finish("missing_secret", request_sent=False)
+          body = {
+              "model": "glm-4.7-flash",
+              "stream": False,
+              "thinking": {"type": "disabled"},
+              "max_tokens": 256,
+              "messages": [
+                  {"role": "user", "content": "Fix the synthetic Python function def total(xs): return len(xs) so it adds all elements. For [2,3,7] return its expected value. Output only one JSON object with keys implementation and result. For implementation use the replacement Python expression only."}
+              ]
+          }
+          start = time.monotonic()
+          def elapsed():
+              return round((time.monotonic() - start) * 1000)
+          req = Request("https://api.z.ai/api/paas/v4/chat/completions", data=json.dumps(body).encode(), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
+          try:
+              with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=35) as res:
+                  code, data = res.status, res.read(131073)
+          except HTTPError as e:
+              finish("http_error", http=e.code, elapsed_ms=elapsed())
+          except (TimeoutError, socket.timeout):
+              finish("timeout", elapsed_ms=elapsed())
+          except URLError as e:
+              finish("timeout" if isinstance(e.reason, (TimeoutError, socket.timeout)) else "transport_error", elapsed_ms=elapsed())
+          if len(data) > 131072:
+              finish("response_limit", http=code, elapsed_ms=elapsed())
+          try:
+              answer = json.loads(data)
+              choice = answer["choices"][0]["message"]
+              if choice.get("tool_calls"):
+                  finish("unexpected_tools", http=code, elapsed_ms=elapsed())
+              value = json.loads(choice["content"])
+              good = set(value) == {"implementation", "result"} and type(value["result"]) is int and value["result"] == 12 and value["implementation"].strip() == "sum(xs)"
+          except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+              finish("invalid_json_response", http=code, elapsed_ms=elapsed())
+          if answer.get("model", "").lower() != "glm-4.7-flash":
+              finish("unrecognized_model", http=code, elapsed_ms=elapsed())
+          finish("PASS" if good else "wrong_answer", http=code, elapsed_ms=elapsed(), json_schema_and_code=good, cost_basis="official_static_free_model")
+          PY
