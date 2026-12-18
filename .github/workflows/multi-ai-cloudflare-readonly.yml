@@ -1,0 +1,59 @@
+name: Multi-AI Cloudflare read-only qualification
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/multi-ai-cloudflare-readonly.yml]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read-only account and AI metadata (no inference or mutations)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          token = os.environ.get("CF_TOKEN", "")
+          account = os.environ.get("CF_ACCOUNT", "")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+          def probe(path):
+              req = urllib.request.Request("https://api.cloudflare.com/client/v4" + path, headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+              try:
+                  with opener.open(req, timeout=20) as response:
+                      data=json.loads(response.read(2000000))
+                      return response.status,data if isinstance(data,dict) else {}
+              except urllib.error.HTTPError as error:
+                  return error.code,{}
+              except Exception:
+                  return 0,{}
+          def log(**fields):
+              print(json.dumps(fields,sort_keys=True),flush=True)
+          log(stage="configuration",token_present=bool(token),account_id_valid=bool(re.fullmatch(r"[a-fA-F0-9]{32}",account)))
+          if not token or not re.fullmatch(r"[a-fA-F0-9]{32}",account):
+              raise SystemExit(1)
+          base="/accounts/"+account
+          code, body=probe(base+"/ai/models/search?per_page=5")
+          models=body.get("result")
+          log(stage="ai_catalog",http=code,success=body.get("success") is True,returned_models=len(models) if isinstance(models,list) else None)
+          code, body=probe(base+"/subscriptions")
+          plans=body.get("result")
+          safe=[]
+          if isinstance(plans,list):
+              for item in plans:
+                  if not isinstance(item,dict): continue
+                  plan=item.get("rate_plan")
+                  if not isinstance(plan,dict): continue
+                  pid=plan.get("id","")
+                  if isinstance(pid,str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",pid):
+                      if any(k in pid.lower() for k in ("worker","ai")):
+                          safe.append(pid)
+          log(stage="subscriptions",http=code,success=body.get("success") is True,workers_related_plan_ids=sorted(set(safe)))
+          log(stage="inference",result="BLOCKED_PENDING_VERIFIED_ZERO_COST_TIER_AND_QUOTA",requests_sent=0)
+          PY
