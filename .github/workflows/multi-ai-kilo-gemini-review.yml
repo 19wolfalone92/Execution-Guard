@@ -1,0 +1,110 @@
+name: Multi-AI bounded synthetic patch and review
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/multi-ai-kilo-gemini-review.yml]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Pinned Kilo suggests, pinned Gemini reviews, deterministic CI verifies
+        env:
+          KILO: ${{ secrets.KILO }}
+          GEMINI: ${{ secrets.GEMINI }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          from decimal import Decimal
+          from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler, Request
+          from urllib.error import HTTPError, URLError
+
+          def emit(**kw):
+              print(json.dumps(kw,sort_keys=True),flush=True)
+
+          def halt(stage,reason,**kw):
+              emit(status="FAIL",stage=stage,reason=reason,**kw)
+              raise SystemExit(1)
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):
+                  return None
+
+          def fetch(stage,url,headers,body=None):
+              start=time.monotonic()
+              try:
+                  request=Request(url,headers=headers,data=None if body is None else json.dumps(body).encode())
+                  with build_opener(ProxyHandler({}),NoRedirect()).open(request,timeout=30) as resp:
+                      buff=resp.read(4194305)
+                      if len(buff)>4194304:
+                          halt(stage,"size_limit")
+                  out=json.loads(buff)
+                  emit(stage=stage,http=200,elapsed_ms=round(1000*(time.monotonic()-start)))
+                  return out
+              except HTTPError as e:
+                  halt(stage,"http_error",http=e.code)
+              except (ValueError,TypeError,TimeoutError,URLError):
+                  halt(stage,"transport_or_json_error")
+
+          km="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+          gm="gemini-3.1-flash-lite"
+          kb="https://ai-gateway.kilo.ai/api/v1/"
+          gb="https://generativelanguage.googleapis.com/v1beta/models/"+gm
+          k=os.environ.get("KILO")
+          g=os.environ.get("GEMINI")
+          if not k or not g:
+              halt("preflight","missing_secret")
+          kh={"Authorization":"Bearer "+k,"Content-Type":"application/json"}
+          gh={"x-goog-api-key":g,"Content-Type":"application/json"}
+          model=fetch("gemini_catalog",gb,gh)
+          if model.get("name")!="models/"+gm or "generateContent" not in model.get("supportedGenerationMethods",[]):
+              halt("gemini_catalog","exact_model_unavailable")
+          cat=fetch("kilo_catalog",kb+"models",kh)
+          try:
+              p=next(x["pricing"] for x in cat["data"] if x.get("id")==km)
+              if not (km.endswith(":free") and {"prompt","completion"}<=set(p) and all(Decimal(str(v))==0 for v in p.values())):
+                  halt("kilo_catalog","nonzero_or_unknown_price")
+          except (StopIteration,TypeError,ValueError,KeyError,ArithmeticError):
+              halt("kilo_catalog","missing_exact_free_price")
+
+          response=fetch("kilo_suggest",kb+"chat/completions",kh,{"model":km,"max_tokens":1024,"stream":False,
+            "messages":[{"role":"user","content":"Synthetic Python exercise. Fix def total(xs): return len(xs) to sum the numeric list including negative values. Choose exactly one replacement expression: sum(xs), len(xs), or max(xs). Reply with that expression only."}]})
+          try:
+              choice=response["choices"][0]["message"]
+              expr=choice["content"].strip().strip("`").strip()
+              cost=Decimal(str(response["usage"]["cost"]))
+              if cost!=0 or choice.get("tool_calls"):
+                  halt("kilo_suggest","missing_zero_cost_or_unexpected_tools")
+              if expr not in {"sum(xs)","len(xs)","max(xs)"}:
+                  halt("kilo_suggest","candidate_not_in_fixed_allowlist")
+          except (ValueError,KeyError,IndexError,TypeError,AttributeError,ArithmeticError):
+              halt("kilo_suggest","invalid_receipt")
+          prompt="Review a synthetic Python fix independently. The spec is numeric sum, including [] and negative values. Replacement expression: "+expr+". Return JSON: approve boolean and negative_case_result integer (the result of the replacement for [-5,2])."
+          review=fetch("gemini_review",gb+":generateContent",gh,{"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{
+            "maxOutputTokens":512,"temperature":0,"thinkingConfig":{"thinkingLevel":"minimal"},"responseMimeType":"application/json",
+            "responseSchema":{"type":"OBJECT","required":["approve","negative_case_result"],"properties":{"approve":{"type":"BOOLEAN"},"negative_case_result":{"type":"INTEGER"}}}}})
+          try:
+              ver=review["modelVersion"]
+              if not (ver==gm or ver.startswith(gm+"-")):
+                  halt("gemini_review","unexpected_model")
+              cand,=review["candidates"]
+              parts=cand["content"]["parts"]
+              if cand["finishReason"]!="STOP" or any(p.get("functionCall") for p in parts):
+                  halt("gemini_review","unexpected_finish_or_tools")
+              verdict=json.loads("".join(p.get("text","") for p in parts if not p.get("thought")))
+              if verdict!={"approve":True,"negative_case_result":-3} or verdict["approve"] is not True:
+                  halt("gemini_review","review_did_not_approve_with_correct_counterexample")
+          except (ValueError,KeyError,IndexError,TypeError,AttributeError):
+              halt("gemini_review","invalid_receipt")
+          # No model output is executed. CI tests a fixed local implementation only if the proposal matches it.
+          if expr!="sum(xs)":
+              halt("ci_verify","candidate_did_not_match_trusted_implementation")
+          def total(xs):
+              return sum(xs)
+          tests=[([],0),([-5,2],-3),([2,3,7],12),([0],0)]
+          if any(total(x)!=y for x,y in tests):
+              halt("ci_verify","test_failed")
+          emit(status="PASS",stage="ci_verify",tests=len(tests),kilo_zero_cost_receipt=True,gemini_cost_basis="owner_confirmed_free_tier_and_published_model_pricing")
+          PY
