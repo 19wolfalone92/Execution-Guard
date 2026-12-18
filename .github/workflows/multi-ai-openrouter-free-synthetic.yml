@@ -1,0 +1,67 @@
+name: Multi-AI OpenRouter free synthetic evidence
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/multi-ai-openrouter-free-synthetic.yml]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirm zero-price catalog entry and test it once
+        env:
+          OPENROUTER: ${{ secrets.OPENROUTER }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          from decimal import Decimal
+          from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+          from urllib.error import HTTPError, URLError
+          model = "google/gemma-4-26b-a4b-it:free"
+          def done(status, **fields):
+              print(json.dumps({"provider":"OPENROUTER","model":model,"status":status,**fields}, sort_keys=True))
+              raise SystemExit(0 if status == "PASS" else 1)
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          key = os.environ.get("OPENROUTER")
+          if not key:
+              done("missing_secret")
+          client = build_opener(ProxyHandler({}), NoRedirect())
+          def request(path, payload=None):
+              start=time.monotonic()
+              try:
+                  req=Request("https://openrouter.ai/api/v1/" + path, data=None if payload is None else json.dumps(payload).encode(),
+                              headers={"Authorization":"Bearer " + key,"Content-Type":"application/json"})
+                  with client.open(req, timeout=30) as resp:
+                      b=resp.read(4_194_305)
+                      if len(b)>4_194_304:
+                          done("response_limit")
+                      return json.loads(b),round(1000*(time.monotonic()-start))
+              except HTTPError as e:
+                  retry=e.headers.get("Retry-After","")
+                  done("http_error",stage=path,http=e.code,retry_after_seconds=int(retry) if retry.isascii() and retry.isdigit() and len(retry)<8 else None)
+              except (ValueError, URLError, TimeoutError):
+                  done("transport_or_json_error",stage=path)
+          catalog,_=request("models")
+          entry=next((x for x in catalog.get("data",[]) if x.get("id")==model), None)
+          try:
+              p=entry["pricing"]
+              free=all(k in p and Decimal(str(p[k]))==0 for k in ("prompt","completion")) and all(Decimal(str(v))==0 for v in p.values())
+          except (TypeError, KeyError, ArithmeticError, AttributeError):
+              free=False
+          if not free:
+              done("blocked_unknown_or_nonzero_price")
+          response,elapsed=request("chat/completions",{"model":model,"messages":[{"role":"user","content":"Synthetic Python exercise. Fix def total(xs): return len(xs) to sum the list. For [2,3,7], reply only with one JSON object with implementation (replacement Python expression) and result (integer)."}],"max_tokens":160,
+            "provider":{"allow_fallbacks":False,"max_price":{"prompt":0,"completion":0,"request":0}}})
+          try:
+              choice=response["choices"][0]["message"]
+              obj=json.loads(choice["content"])
+              good=(not choice.get("tool_calls") and obj=={"implementation":"sum(xs)","result":12} and type(obj["result"]) is int)
+              paid=(Decimal(str(response["usage"]["cost"]))!=0)
+          except (ValueError,KeyError,IndexError,TypeError,ArithmeticError,AttributeError):
+              done("invalid_or_missing_receipt",elapsed_ms=elapsed)
+          done("PASS" if good and not paid else "validation_failed",elapsed_ms=elapsed,json_schema_and_code=good,explicit_zero_cost=not paid)
+          PY
