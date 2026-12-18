@@ -1,0 +1,107 @@
+name: Multi-AI zero-cost qualification
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/multi-ai-zero-cost.yml]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: multi-ai-zero-cost-qualification
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fixed synthetic probes (no checkout, no external actions)
+        env:
+          KILO: ${{ secrets.KILO }}
+          OPENROUTER: ${{ secrets.OPENROUTER }}
+          ZAI: ${{ secrets.ZAI }}
+          GEMINI: ${{ secrets.GEMINI }}
+          SAMBANOVA: ${{ secrets.SAMBANOVA }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, decimal, re
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+          def req(url, key, payload=None, google=False):
+              headers = {"Accept":"application/json","Content-Type":"application/json"}
+              if key:
+                  headers["x-goog-api-key" if google else "Authorization"] = key if google else "Bearer " + key
+              data = None if payload is None else json.dumps(payload).encode()
+              try:
+                  with opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=30) as resp:
+                      return resp.status, json.loads(resp.read(4000000))
+              except urllib.error.HTTPError as e:
+                  return e.code, {}
+              except Exception:
+                  return 0, {}
+          def report(name, stage, status, **fields):
+              print(json.dumps(dict(provider=name,stage=stage,http=status,**fields), sort_keys=True), flush=True)
+          def zero(x):
+              try:
+                  return decimal.Decimal(str(x)).is_finite() and decimal.Decimal(str(x)) == 0
+              except Exception:
+                  return False
+          def candidates(body):
+              out=[]
+              if not isinstance(body,dict): return out
+              for m in body.get("data",[]):
+                  if not isinstance(m,dict): continue
+                  mid=m.get("id","")
+                  p=m.get("pricing",{})
+                  if not isinstance(mid,str) or not re.fullmatch(r"[a-zA-Z0-9._/-]+:free",mid): continue
+                  if not isinstance(p,dict) or not all(k in p and zero(p[k]) for k in ("prompt","completion")): continue
+                  if any(not zero(v) for v in p.values()): continue
+                  out.append(mid)
+              return sorted(set(out))
+          def chat(name, base, key, model, route=None):
+              body={"model":model,"messages":[{"role":"user","content":"Compute 17 + 25. Reply with only the decimal integer."}],"max_tokens":64,"stream":False}
+              if route: body["provider"]=route
+              code, result=req(base+"/chat/completions",key,body)
+              ok=False; cost="not_reported"
+              if code==200 and isinstance(result,dict):
+                  try:
+                      msg=result["choices"][0]["message"]["content"]
+                      ok=isinstance(msg,str) and msg.strip()=="42"
+                  except (KeyError,IndexError,TypeError): pass
+                  usage=result.get("usage")
+                  if isinstance(usage,dict) and "cost" in usage:
+                      cost="zero" if zero(usage["cost"]) else "nonzero_or_unknown"
+              report(name,"synthetic_inference",code,model=model,answer_correct=ok,cost=cost)
+              return ok and cost!="nonzero_or_unknown"
+          assert zero("0") and not zero("0.001") and not zero(None)
+          assert not candidates({"data":[{"id":"paid","pricing":{"prompt":"0","completion":"0"}},{"id":"bad:free","pricing":{"prompt":"0","completion":"1"}}]})
+          assert candidates({"data":[{"id":"ok:free","pricing":{"prompt":"0","completion":"0"}}]})==["ok:free"]
+          report("guard","local_policy_tests",200,result="PASS")
+          # Only explicitly free catalog entries; no user-supplied model or prompt.
+          for name,base in [("KILO","https://ai-gateway.kilo.ai/api/v1"),("OPENROUTER","https://openrouter.ai/api/v1")]:
+              key=os.environ.get(name,"")
+              if not key:
+                  report(name,"secret_missing",0); continue
+              if name=="OPENROUTER":
+                  status,_=req(base+"/key",key)
+                  report(name,"key_metadata",status)
+                  if status!=200: continue
+              status,body=req(base+"/models",key)
+              models=candidates(body) if status==200 else []
+              report(name,"catalog",status,zero_price_models=len(models))
+              if not models: continue
+              # No BYOK route is requested; only a :free model with zero catalog prices.
+              route={"allow_fallbacks":False,"max_price":{"prompt":0,"completion":0,"request":0}} if name=="OPENROUTER" else None
+              chat(name,base,key,models[0],route)
+          # Z.ai official pricing: GLM-4.7-Flash is free on all token price columns.
+          key=os.environ.get("ZAI","")
+          if key: chat("ZAI","https://api.z.ai/api/paas/v4",key,"glm-4.7-flash")
+          else: report("ZAI","secret_missing",0)
+          # These providers have account-dependent billing. Read metadata only.
+          for name,url,google in [("GEMINI","https://generativelanguage.googleapis.com/v1beta/models?pageSize=10",True),("SAMBANOVA","https://api.sambanova.ai/v1/models",False)]:
+              key=os.environ.get(name,"")
+              if not key: report(name,"secret_missing",0); continue
+              status,body=req(url,key,google=google)
+              report(name,"metadata_only",status,billing_tier_verified=False,inference="blocked")
+          PY
