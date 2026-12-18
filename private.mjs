@@ -1,3 +1,4 @@
+import { kiloProbe, MODEL as PREVIEW_KILO_MODEL } from "./services/intelligence_gateway/probe.mjs";
 import { githubReadFetcher } from "./github-read.mjs";
 import { isOwner, READ, WRITE, authHost, PREVIEW_HOST, previewStorageReady } from "./security.mjs";
 import { taskSubmit, taskStatus, taskCancel } from "./tasks.mjs";
@@ -63,6 +64,11 @@ const tools = [
   def("execution_audit","Read significant project and workflow audit events.",{project,limit:{type:"integer",minimum:1,maximum:100}},["project","limit"]),
   def("execution_finalize","Independently re-check workflow terminal state and the SHA-256 integrity of each stored result.",workflowRef,["project","workflow_id"]),
   def("system_health","Read database, persistence probe and per-owner workload counts.",{},[])
+];
+const aiPreviewTools = [
+  def("ai_provider_list","List the pinned Preview inference route. This is not a live health result.",{},[]),
+  {...def("ai_benchmark","Run a fixed synthetic Kilo test; at most one claim per UTC day.",{},[],true),
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true}}
 ];
 function json(value, status=200) { return Response.json(value,{status,headers:{"Cache-Control":"no-store"}}); }
 function validArgs(args,keys) {return args && typeof args==="object" && !Array.isArray(args) && Object.keys(args).length===keys.length && keys.every(k=>Object.hasOwn(args,k));}
@@ -148,11 +154,23 @@ export async function privateFetch(request,env,ctx) {
       return reply({environment:"preview",executed:result.executed});
     }catch{return rpcError(-32603,"Qualification tick failed");}
   }
-  if(m.method==="tools/list")return reply({tools});
+  const aiPreview=env.EG_ENVIRONMENT==="preview"&&env.EG_PREVIEW_AI_PROBE==="true"&&new URL(request.url).origin===PREVIEW_HOST;
+  const listed=aiPreview?[...tools,...aiPreviewTools]:tools;
+  if(m.method==="tools/list")return reply({tools:listed});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
   const name=m.params?.name,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
-  const definition=tools.find(t=>t.name===name);
+  const definition=listed.find(t=>t.name===name);
   if(definition&&(!writeNames.has(name)||ctx.auth.scope.includes(WRITE))&&!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid arguments");
+  if(aiPreview&&name==="ai_provider_list")return result({scope:"preview",routes:[{provider:"kilo",model:PREVIEW_KILO_MODEL,policy:"verify_current_exact_free_catalog_before_inference"}]});
+  if(aiPreview&&name==="ai_benchmark"){
+    if(!ctx.auth.scope.includes(WRITE))return reply({isError:true,content:[{type:"text",text:"Write scope required"}],_meta:writeChallenge("Preview benchmark write scope required",env)});
+    // Disabled unless an operator explicitly admits both Preview storage and one inference probe.
+    if(env.EG_PREVIEW_AI_STOP!=="false")return result({error:"stopped"},true);
+    try {
+      if(!await previewStorageReady(env))return result({error:"preview_storage_unqualified"},true);
+      const r=await kiloProbe(env.DB,owner);return result(r,!!r.error);
+    }catch{return result({error:"storage_error"},true);}
+  }
   if(name==="whoami"){if(!validArgs(args,[]))return rpcError(-32602,"Invalid arguments");return result({authenticated:true,owner_verified:true,scopes:ctx.auth.scope});}
   if(["task_submit","task_status","task_cancel"].includes(name)){
     if(name!=="task_status"&&!ctx.auth.scope.includes(WRITE))return reply({isError:true,content:[{type:"text",text:"Write scope required"}],_meta:writeChallenge("Task write scope required",env)});
