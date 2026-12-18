@@ -20,7 +20,7 @@ jobs:
           from urllib.error import HTTPError, URLError
 
           def done(status, **extra):
-              print(json.dumps({"provider":"GEMINI","model":"gemini-2.5-flash-lite","status":status,**extra}, sort_keys=True))
+              print(json.dumps({"provider":"GEMINI","model":"gemini-3.1-flash-lite","status":status,**extra}, sort_keys=True))
               raise SystemExit(0 if status == "PASS" else 1)
 
           class NoRedirect(HTTPRedirectHandler):
@@ -30,17 +30,27 @@ jobs:
           if not key:
               done("missing_secret")
           request={"contents":[{"parts":[{"text":"Synthetic Python exercise. Fix def total(xs): return len(xs) to sum the list. For [2,3,7], reply only with JSON with implementation (replacement Python expression) and result (integer)."}]}],
-                   "generationConfig":{"candidateCount":1,"temperature":0,"maxOutputTokens":128,"thinkingConfig":{"thinkingBudget":0},"responseMimeType":"application/json","responseSchema":{"type":"OBJECT","properties":{"implementation":{"type":"STRING"},"result":{"type":"INTEGER"}},"required":["implementation","result"]}}}
-          req=Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",data=json.dumps(request).encode(),headers={"x-goog-api-key":key,"Content-Type":"application/json"},method="POST")
+                   "generationConfig":{"candidateCount":1,"temperature":0,"maxOutputTokens":512,"thinkingConfig":{"thinkingLevel":"minimal"},"responseMimeType":"application/json","responseSchema":{"type":"OBJECT","properties":{"implementation":{"type":"STRING"},"result":{"type":"INTEGER"}},"required":["implementation","result"]}}}
+          req=Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",data=json.dumps(request).encode(),headers={"x-goog-api-key":key,"Content-Type":"application/json"},method="POST")
           start=time.monotonic()
           def elapsed():
               return round(1000*(time.monotonic()-start))
+          opener=build_opener(ProxyHandler({}), NoRedirect())
+          stage="model_catalog"
           try:
-              with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=35) as res:
+              metadata=Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite",headers={"x-goog-api-key":key})
+              with opener.open(metadata,timeout=15) as res:
+                  model=json.loads(res.read(65536))
+              if model.get("name")!="models/gemini-3.1-flash-lite" or "generateContent" not in model.get("supportedGenerationMethods",[]):
+                  done("model_not_available_for_generation",stage=stage)
+              stage="generation"
+              with opener.open(req, timeout=35) as res:
                   data=res.read(131073)
                   code=res.status
           except HTTPError as e:
-              done("http_error",http=e.code,elapsed_ms=elapsed())
+              done("http_error",stage=stage,http=e.code,elapsed_ms=elapsed())
+          except ValueError:
+              done("invalid_model_metadata",stage=stage,elapsed_ms=elapsed())
           except TimeoutError:
               done("timeout",elapsed_ms=elapsed())
           except URLError as e:
@@ -58,7 +68,7 @@ jobs:
           except (ValueError, KeyError, TypeError, AttributeError):
               done("invalid_response",http=code,elapsed_ms=elapsed())
           version=payload.get("modelVersion","")
-          if not isinstance(version,str) or not (version=="gemini-2.5-flash-lite" or version.startswith("gemini-2.5-flash-lite-")):
+          if not isinstance(version,str) or not (version=="gemini-3.1-flash-lite" or version.startswith("gemini-3.1-flash-lite-")):
               done("unexpected_model",http=code,elapsed_ms=elapsed())
           done("PASS" if good else "validation_failed",http=code,elapsed_ms=elapsed(),structured_json_and_code=good,cost_basis="owner_confirmed_free_tier_and_published_model_pricing")
           PY
