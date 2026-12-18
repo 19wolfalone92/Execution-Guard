@@ -6,9 +6,10 @@ const DDL = `CREATE TABLE IF NOT EXISTS ${TABLE} (owner TEXT NOT NULL, day TEXT 
 const MAX = 1048576;
 const error = (code) => ({error:code});
 
-async function fetchJSON(fetcher, path, body) {
-  const response = await fetcher(BASE + path, {redirect:"error", signal:AbortSignal.timeout(12000),
-    headers:{"Accept":"application/json",...(body ? {"Content-Type":"application/json"} : {})},
+export async function fetchJSON(fetcher, path, body, geminiKey) {
+  const url=geminiKey ? "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite" + (body?":generateContent":"") : BASE + path;
+  const response = await fetcher(url, {redirect:"error", signal:AbortSignal.timeout(12000),
+    headers:{"Accept":"application/json",...(geminiKey?{"x-goog-api-key":geminiKey}:{}),...(body ? {"Content-Type":"application/json"} : {})},
     ...(body ? {method:"POST",body:JSON.stringify(body)} : {})});
   if (!response.ok) {
     await response.body?.cancel();
@@ -35,14 +36,20 @@ async function fetchJSON(fetcher, path, body) {
 const isZero = v => (typeof v==="number"&&v===0) ||
   (typeof v==="string"&&/^0(?:\.0+)?(?:[eE][+-]?\d+)?$/.test(v));
 
-export async function kiloProbe(db, owner, fetcher=fetch, now = new Date()) {
+export async function dailyProbe(db, owner, run, now = new Date()) {
   const day=now.toISOString().slice(0,10);
   // One fixed synthetic inference budget per UTC day. Lost receipts never reopen a claim.
   await db.prepare(DDL).run();
   const claim=await db.prepare(`INSERT OR IGNORE INTO ${TABLE}(owner,day,state) VALUES(?,?,'claimed')`).bind(owner,day).run();
   if (claim.meta?.changes!==1) return error("already_claimed_today");
-  const begun=Date.now(); let out;
-  try {
+  let out;
+  try {out=await run();} catch {out=error("transport_or_invalid_response");}
+  const saved=await db.prepare(`UPDATE ${TABLE} SET state=?,evidence=? WHERE owner=? AND day=? AND state='claimed'`).bind(out.error?"failed":"verified",JSON.stringify(out),owner,day).run();
+  return saved.meta?.changes===1?out:error("receipt_not_persisted");
+}
+export async function kiloProbe(db, owner, fetcher=fetch, now=new Date()) {
+  return dailyProbe(db, owner, async()=>{
+    const begun=Date.now(); let out;
     const catalog=await fetchJSON(fetcher,"models");
     const rows=Array.isArray(catalog.data)?catalog.data.filter(x=>x?.id===MODEL):[];
     const pricing=rows.length===1?rows[0].pricing:null;
@@ -58,7 +65,6 @@ export async function kiloProbe(db, owner, fetcher=fetch, now = new Date()) {
         else out={status:"verified",provider:"kilo",model:MODEL,explicit_zero_cost:true,synthetic:true,elapsed_ms:Date.now()-begun};
       }
     }
-  } catch {out=error("transport_or_invalid_response");}
-  const saved=await db.prepare(`UPDATE ${TABLE} SET state=?,evidence=? WHERE owner=? AND day=? AND state='claimed'`).bind(out.error?"failed":"verified",JSON.stringify(out),owner,day).run();
-  return saved.meta?.changes===1?out:error("receipt_not_persisted");
+    return out;
+  },now);
 }

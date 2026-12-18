@@ -55,3 +55,42 @@ test("MCP advertises only opted-in Preview tools; denies unauthenticated, unexpe
   const [,read]=await rpc("tools/call",{name:"ai_benchmark"},env,{...ctx,auth:{scope:["eg:read"]}});assert.equal(read.result.isError,true);
   const [,stopped]=await rpc("tools/call",{name:"ai_benchmark"});assert.equal(JSON.parse(stopped.result.content[0].text).error,"stopped");
 });
+import {qualifyPair} from '../services/intelligence_gateway/pair.mjs';
+const approved={EG_PREVIEW_GEMINI_FREE_KEY:"synthetic-fake-key",EG_PREVIEW_GEMINI_FREE_UNTIL:"2026-12-20T00:00:00Z"};
+function mockGemini(url,opt){
+  assert(url.startsWith("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite"));
+  assert.equal(opt.headers["x-goog-api-key"],approved.EG_PREVIEW_GEMINI_FREE_KEY);
+  assert.equal(opt.redirect,"error");
+  return opt.method==="POST"?Response.json({modelVersion:"gemini-3.1-flash-lite",candidates:[{finishReason:"STOP",content:{parts:[{text:"42"}]}}]})
+    :Response.json({name:"models/gemini-3.1-flash-lite",supportedGenerationMethods:["generateContent"]});
+}
+test("parallel: both catalog requests overlap; credentials stay on their fixed host",async()=>{
+  let started=0,release;
+  const barrier = new Promise(r=>release=r);
+  const mocked = async (url,opt)=>{
+    if(!opt.method){ if(++started===2)release();await barrier; }
+    if(url.includes("kilo.ai")){
+      assert.equal(opt.headers["x-goog-api-key"],undefined);return opt.method==="POST"?response():catalog();
+    }
+    return mockGemini(url,opt);
+  };
+  const out=await qualifyPair("parallel",{...approved,DB:d1()},"1",mocked,day);
+  assert.equal(out.status,"verified");
+  assert.equal(out.kilo.explicit_zero_cost,true);
+  assert.equal(out.gemini.explicit_cost_receipt,false);
+});
+test("auto: verified alternate on simulated Kilo 429 and 503; no alternate on 401 or unverifiable cost",async()=>{
+  for(const [status,label] of [[429,"quota_exhausted"],[503,"provider_unavailable"],[401,"provider_rejected"],[200,"receipt_not_verified"]]){
+    let callsG=0; const mocked=async(url,opt)=>{
+      if(url.includes("kilo.ai"))return opt.method==="POST"?status===200?response(null):new Response(null,{status}):catalog();
+      callsG++; return mockGemini(url,opt);
+    };
+    const out=await qualifyPair("auto",{...approved,DB:d1()},"1",mocked,day);
+    if(status===429||status===503){assert.equal(out.first_error,label);assert.equal(out.provider,"gemini");assert.equal(out.status,"verified");assert.equal(callsG,2);}
+    else {assert.equal(out.error,label);assert.equal(callsG,0);}
+  }
+});
+test("expired Gemini admission makes parallel fail closed before any network outbound",async()=>{
+  const out=await qualifyPair("parallel",{...approved,EG_PREVIEW_GEMINI_FREE_UNTIL:"2026-12-17T00:00:00Z",DB:d1()},"1",()=>assert.fail(),day);
+  assert.equal(out.error,"gemini_free_project_not_admitted");
+});

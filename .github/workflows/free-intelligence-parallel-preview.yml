@@ -1,0 +1,25 @@
+name: Free Intelligence Preview pair
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/free-intelligence-parallel-preview.yml]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch exact public qualification source
+        run: |
+          git init -q
+          git fetch -q --depth=1 https://github.com/19wolfalone92/Execution-Guard.git "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --version
+          node --test test/ai-preview.test.mjs test/mcp-schema.test.mjs
+      - name: One concurrent fixed synthetic request to each admitted model
+        env:
+          GEMINI: ${{ secrets.GEMINI }}
+          GEMINI_FREE_CI_EXPIRY: '2026-12-19T00:00:00Z'
+        run: node qualification/free-intelligence-pair.mjs
