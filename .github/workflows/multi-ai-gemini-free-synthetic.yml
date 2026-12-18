@@ -1,0 +1,64 @@
+name: Multi-AI Gemini Free tier synthetic evidence
+on:
+  push:
+    branches: [qualification/multi-ai-zero-cost-20261218]
+    paths: [.github/workflows/multi-ai-gemini-free-synthetic.yml]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/multi-ai-zero-cost-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: One fixed Gemini Developer API request (owner confirmed Free tier)
+        env:
+          GEMINI: ${{ secrets.GEMINI }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+          from urllib.error import HTTPError, URLError
+
+          def done(status, **extra):
+              print(json.dumps({"provider":"GEMINI","model":"gemini-2.5-flash-lite","status":status,**extra}, sort_keys=True))
+              raise SystemExit(0 if status == "PASS" else 1)
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          key=os.environ.get("GEMINI")
+          if not key:
+              done("missing_secret")
+          request={"contents":[{"parts":[{"text":"Synthetic Python exercise. Fix def total(xs): return len(xs) to sum the list. For [2,3,7], reply only with JSON with implementation (replacement Python expression) and result (integer)."}]}],
+                   "generationConfig":{"candidateCount":1,"temperature":0,"maxOutputTokens":128,"thinkingConfig":{"thinkingBudget":0},"responseMimeType":"application/json","responseSchema":{"type":"OBJECT","properties":{"implementation":{"type":"STRING"},"result":{"type":"INTEGER"}},"required":["implementation","result"]}}}
+          req=Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",data=json.dumps(request).encode(),headers={"x-goog-api-key":key,"Content-Type":"application/json"},method="POST")
+          start=time.monotonic()
+          def elapsed():
+              return round(1000*(time.monotonic()-start))
+          try:
+              with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=35) as res:
+                  data=res.read(131073)
+                  code=res.status
+          except HTTPError as e:
+              done("http_error",http=e.code,elapsed_ms=elapsed())
+          except TimeoutError:
+              done("timeout",elapsed_ms=elapsed())
+          except URLError as e:
+              done("timeout" if isinstance(e.reason,TimeoutError) else "transport_error",elapsed_ms=elapsed())
+          if len(data)>131072:
+              done("response_limit",http=code)
+          try:
+              payload=json.loads(data)
+              candidate,=payload["candidates"]
+              parts=candidate["content"]["parts"]
+              if any(p.get("functionCall") for p in parts):
+                  done("unexpected_tools",http=code)
+              answer=json.loads("".join(p.get("text","") for p in parts if not p.get("thought")))
+              good=(answer=={"implementation":"sum(xs)","result":12} and type(answer["result"]) is int and candidate.get("finishReason")=="STOP")
+          except (ValueError, KeyError, TypeError, AttributeError):
+              done("invalid_response",http=code,elapsed_ms=elapsed())
+          version=payload.get("modelVersion","")
+          if not isinstance(version,str) or not (version=="gemini-2.5-flash-lite" or version.startswith("gemini-2.5-flash-lite-")):
+              done("unexpected_model",http=code,elapsed_ms=elapsed())
+          done("PASS" if good else "validation_failed",http=code,elapsed_ms=elapsed(),structured_json_and_code=good,cost_basis="owner_confirmed_free_tier_and_published_model_pricing")
+          PY
