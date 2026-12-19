@@ -20,6 +20,11 @@ jobs:
           OPENROUTER: ${{ secrets.OPENROUTER }}
           ZAI: ${{ secrets.ZAI }}
           GEMINI: ${{ secrets.GEMINI }}
+          UNOROUTER: ${{ secrets.UNOROUTER }}
+          REQUESTY: ${{ secrets.REQUESTY }}
+          ROUTEWAY: ${{ secrets.ROUTEWAY }}
+          PLUGSKY: ${{ secrets.PLUGSKY }}
+          MISTRAL: ${{ secrets.MISTRAL }}
         run: |
           python3 -I - <<'PY'
           import concurrent.futures, json, os, urllib.error, urllib.request
@@ -29,6 +34,11 @@ jobs:
               "OPENROUTER": ("https://openrouter.ai/api/v1/key", "bearer"),
               "ZAI": ("https://api.z.ai/api/paas/v4/models", "bearer"),
               "GEMINI": ("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite", "google"),
+              "UNOROUTER": ("https://api.unorouter.com/v1/models", "bearer"),
+              "REQUESTY": ("https://router.requesty.ai/v1/models", "bearer"),
+              "ROUTEWAY": ("https://api.routeway.ai/v1/models", "bearer"),
+              "PLUGSKY": ("https://api.plugsky.com/v1/plugsky/usage", "bearer"),
+              "MISTRAL": ("https://api.mistral.ai/v1/models", "bearer"),
           }
           ORCA_MODELS = {"deepseek/deepseek-v4.1-flash-1214-free", "z-ai/glm-5.3-flash-free", "orcarouter/free"}
           ZAI_MODELS = {"glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"}
@@ -66,6 +76,10 @@ jobs:
               if name == "GEMINI":
                   methods = body.get("supportedGenerationMethods")
                   return "MODEL_VISIBLE_TIER_QUOTA_UNVERIFIED" if body.get("name") == "models/gemini-3.1-flash-lite" and isinstance(methods,list) and "generateContent" in methods else "MODEL_UNVERIFIED"
+              if name == "PLUGSKY":
+                  return "USAGE_RESPONSE_QUOTA_UNVERIFIED"
+              if name in {"UNOROUTER", "REQUESTY", "ROUTEWAY", "MISTRAL"}:
+                  return "CATALOG_VISIBLE_QUOTA_UNVERIFIED" if ids(body) else "MODEL_UNVERIFIED"
               wanted = ORCA_MODELS if name == "ORCA" else ZAI_MODELS
               return "MODEL_VISIBLE_QUOTA_UNVERIFIED" if ids(body) & wanted else "MODEL_UNVERIFIED"
 
@@ -98,5 +112,5 @@ jobs:
               with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                   results = list(pool.map(lambda name: probe(name, os.environ.get(name)), SPECS))
               print(json.dumps(dict(zip(SPECS, results)), sort_keys=True))
-              print("SAMBANOVA=HOLD; admit_inference=false")
+              print("SAMBANOVA=SILICONFLOW=GROQ=VERCEL_AI=CLOUDFLARE_WORKERS_AI=HOLD; admit_inference=false")
           PY
