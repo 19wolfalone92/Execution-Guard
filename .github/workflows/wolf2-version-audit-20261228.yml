@@ -1,0 +1,79 @@
+name: Wolf2 independent read-only version audit
+on:
+  push:
+    branches: [ops/wolf2-inactive-once-20261228]
+    paths: [.github/workflows/wolf2-version-audit-20261228.yml]
+permissions: {}
+jobs:
+  verify:
+    if: github.repository_id == '1471469300' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Confirm the existing version, module, and unchanged traffic (GET only)
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WOLF2_ACE_WORKER_EDITOR }}
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import base64, copy, hashlib, json, os, urllib.error, urllib.request
+          ACCOUNT="b8dbb233181accd02eb3fb181ec0cffe"
+          WORKER="eglab-probe-45906590372-1"
+          WORKER_ID="4b41685db4d74c4aa55f6b9e30cd530b"
+          VERSION="b35d3acf-9fab-4cea-8c3f-ee3632494268"
+          OLD="95c5ab22-b590-46dd-bda4-f02ea41bfae4"
+          DEP="c5af4e54-096c-4df3-be9d-1d46d65eb8e7"
+          HASH="713ccc7307162e7190129694d94046d2ca3b4088b6d8a643e0d4f688dde1ad98"
+          TAG="wolf2-inactive-once-20261228"
+          class Rejected(Exception): pass
+          def require(predicate, reason):
+              if not predicate: raise Rejected(reason)
+          def verify(v, history, subdomain):
+              require(v.get("id")==VERSION and v.get("number")==2 and v.get("source")=="wrangler", "exact version")
+              annotations=v.get("annotations", {})
+              # The provider response uses literal slash-separated keys.
+              require(annotations.get("workers/tag")==TAG and annotations.get("workers/triggered_by")=="version_upload", "version attribution")
+              require(v.get("urls")==[], "version must have no URL")
+              mods=v.get("modules")
+              require(isinstance(mods,list) and len(mods)==1 and v.get("main_module")==mods[0].get("name")=="worker.mjs", "module identity")
+              require(mods[0].get("content_type")=="application/javascript+module", "module type")
+              try:
+                  content=base64.b64decode(mods[0]["content_base64"], validate=True)
+              except (ValueError, KeyError, TypeError):
+                  raise Rejected("module encoding") from None
+              require(len(content)==208 and hashlib.sha256(content).hexdigest()==HASH, "exact bytes")
+              dep=history.get("deployments", [])[0]
+              require(dep.get("id")==DEP and dep.get("strategy")=="percentage" and dep.get("versions")==[{"version_id":OLD,"percentage":100}], "traffic differs")
+              require(subdomain.get("enabled") is True and subdomain.get("previews_enabled") is False,"exposure differs")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          def read(path):
+              token=os.getenv("CLOUDFLARE_API_TOKEN")
+              require(bool(token),"repository secret unavailable")
+              rq=urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/"+ACCOUNT+"/workers/"+path, method="GET", headers={"Authorization":"Bearer "+token})
+              try:
+                  with urllib.request.build_opener(NoRedirect()).open(rq,timeout=12) as res:
+                      obj=json.loads(res.read(1024*1024))
+              except urllib.error.HTTPError as ex:
+                  raise Rejected("management HTTP "+str(ex.code)) from None
+              require(obj.get("success") is True,"management read rejected")
+              return obj["result"]
+          v=read("workers/"+WORKER_ID+"/versions/"+VERSION+"?include=modules")
+          history=read("scripts/"+WORKER+"/deployments")
+          subdomain=read("scripts/"+WORKER+"/subdomain")
+          verify(v, history, subdomain)
+          for mode, expected in (("underscored","version attribution"),("wrong_hash","exact bytes"),("new_active","traffic differs"),("public_url","version must have no URL")):
+              vh, dh=copy.deepcopy(v), copy.deepcopy(history)
+              if mode=="underscored": vh["annotations"]["workers_tag"]=vh["annotations"].pop("workers/tag")
+              if mode=="wrong_hash": vh["modules"][0]["content_base64"]=base64.b64encode(b"x"*208).decode()
+              if mode=="new_active": dh["deployments"][0]["versions"][0]["version_id"]=VERSION
+              if mode=="public_url": vh["urls"]=["https://fixture.invalid"]
+              try:
+                  verify(vh,dh,subdomain)
+              except Rejected as ex:
+                  require(str(ex)==expected,"wrong negative rejection")
+              else:
+                  raise Rejected("negative accepted: "+mode)
+          print(json.dumps({"result":"VERIFIED_READ_ONLY","version":VERSION,"sha256":HASH,"active_version":OLD,"active_percent":100,"version_urls":0,"negative_checks":4}))
+          PY
