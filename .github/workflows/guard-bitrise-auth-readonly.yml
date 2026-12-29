@@ -1,0 +1,92 @@
+name: Guard Bitrise authentication (isolated read-only)
+on:
+  push:
+    branches:
+      - qualification/bitrise-auth-readonly-20261230
+    paths:
+      - .github/workflows/guard-bitrise-auth-readonly.yml
+permissions: {}
+concurrency:
+  group: guard-bitrise-auth-readonly-20261230
+  cancel-in-progress: false
+jobs:
+  profile:
+    if: github.repository_id == '1471469300' && github.event.repository.private == false && github.ref == 'refs/heads/qualification/bitrise-auth-readonly-20261230' && github.event_name == 'push' && github.event.created == true && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read authenticated profile without revealing identity
+        env:
+          BITRISE_TOKEN: ${{ secrets.BITRISE }}
+        shell: bash
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import http.client
+          import json
+          import os
+          import signal
+          import ssl
+          import sys
+
+          LIMIT = 256 * 1024
+
+          def finish(status, code=1):
+              print(status)
+              raise SystemExit(code)
+
+          def unique_object(pairs):
+              out = {}
+              for key, value in pairs:
+                  if key in out:
+                      raise ValueError('duplicate key')
+                  out[key] = value
+              return out
+
+          def deadline(*_):
+              raise TimeoutError('request deadline')
+
+          token = os.environ.pop('BITRISE_TOKEN', '')
+          if not token:
+              finish('HOLD_SECRET_MISSING')
+          if '\r' in token or '\n' in token or '\0' in token:
+              finish('HOLD_HEADER_INVALID')
+          signal.signal(signal.SIGALRM, deadline)
+          signal.alarm(20)
+          connection = None
+          try:
+              # Direct, fixed HTTPS host; http.client does not follow redirects.
+              connection = http.client.HTTPSConnection('api.bitrise.io', 443, timeout=15,
+                  context=ssl.create_default_context())
+              connection.request('GET', '/v0.1/me', headers={'Authorization': token,
+                  'Accept': 'application/json', 'Accept-Encoding': 'identity'})
+              response = connection.getresponse()
+              if response.status in (401, 403):
+                  finish('HOLD_AUTH_HTTP_' + str(response.status))
+              if 300 <= response.status < 400:
+                  finish('HOLD_REDIRECT_REFUSED')
+              if response.status != 200:
+                  finish('HOLD_HTTP_OTHER')
+              if response.getheader('Content-Type', '').split(';', 1)[0].strip().lower() != 'application/json':
+                  finish('HOLD_SCHEMA')
+              raw = response.read(LIMIT + 1)
+              if len(raw) > LIMIT:
+                  finish('HOLD_RESPONSE_LIMIT')
+              try:
+                  doc = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
+              except (ValueError, UnicodeError, RecursionError):
+                  finish('HOLD_SCHEMA')
+              profile = doc.get('data') if isinstance(doc, dict) else None
+              if not isinstance(profile, dict) or not all(isinstance(profile.get(k), str)
+                  and 0 < len(profile[k]) <= 1024 for k in ('slug', 'email')):
+                  finish('HOLD_SCHEMA')
+              # The registered Bitrise email was not independently pinned.
+              # Successful authentication is not evidence of owner identity or spending limits.
+              finish('AUTH_PASS_PROFILE_IDENTITY_UNBOUND_NO_BUILD', 0)
+          except Exception:
+              finish('HOLD_NETWORK_OR_PROTOCOL')
+          finally:
+              signal.alarm(0)
+              if connection is not None:
+                  connection.close()
+          PY
