@@ -1,0 +1,156 @@
+name: Guard AppVeyor authentication (isolated read-only)
+on:
+  push:
+    branches:
+      - qualification/appveyor-auth-readonly-20261230
+    paths:
+      - .github/workflows/guard-appveyor-auth-readonly.yml
+permissions: {}
+concurrency:
+  group: guard-appveyor-auth-readonly-20261230
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository_id == '1471469300' && github.event.repository.private == false && github.ref == 'refs/heads/qualification/appveyor-auth-readonly-20261230' && github.event_name == 'push' && github.event.created == true && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read exact existing build without revealing identity
+        env:
+          APPVEYOR_TOKEN: ${{ secrets.APPVEYOR }}
+        shell: bash
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import datetime
+          import http.client
+          import json
+          import os
+          import re
+          import signal
+          import ssl
+
+          LIMIT = 256 * 1024
+          NAME = 'Execution-Guard-Lab'
+          VERSION = '1.0.2'
+          COMMIT_PREFIX = '94bba84b'
+
+          def finish(status, code=1):
+              print(status)
+              raise SystemExit(code)
+
+          def unique_object(pairs):
+              out = {}
+              for key, value in pairs:
+                  if key in out:
+                      raise ValueError('duplicate key')
+                  out[key] = value
+              return out
+
+          def deadline(*_):
+              raise TimeoutError('request deadline')
+
+          token = os.environ.pop('APPVEYOR_TOKEN', '')
+          if not token:
+              finish('HOLD_SECRET_MISSING')
+          if len(token) > 8192 or any(ord(c) < 33 or ord(c) > 126 for c in token):
+              finish('HOLD_HEADER_INVALID')
+          signal.signal(signal.SIGALRM, deadline)
+          signal.alarm(40)
+
+          def get_json(target, phase):
+              connection = None
+              try:
+                  connection = http.client.HTTPSConnection('ci.appveyor.com', 443, timeout=15,
+                      context=ssl.create_default_context())
+                  connection.request('GET', target, headers={'Authorization': 'Bearer ' + token,
+                      'Accept': 'application/json', 'Accept-Encoding': 'identity'})
+                  response = connection.getresponse()
+                  if response.status in (401, 403):
+                      finish(phase + '_HOLD_HTTP_' + str(response.status))
+                  if 300 <= response.status < 400:
+                      finish(phase + '_HOLD_REDIRECT_REFUSED')
+                  if response.status != 200:
+                      finish(phase + '_HOLD_HTTP_OTHER')
+                  if response.getheader('Content-Type', '').split(';', 1)[0].strip().lower() != 'application/json':
+                      finish(phase + '_HOLD_SCHEMA')
+                  raw = response.read(LIMIT + 1)
+                  if len(raw) > LIMIT:
+                      finish(phase + '_HOLD_RESPONSE_LIMIT')
+                  try:
+                      return json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
+                  except (ValueError, UnicodeError, RecursionError):
+                      finish(phase + '_HOLD_SCHEMA')
+              except Exception:
+                  finish(phase + '_HOLD_NETWORK_OR_PROTOCOL')
+              finally:
+                  if connection is not None:
+                      try:
+                          connection.close()
+                      except Exception:
+                          pass
+
+          def is_path_segment(value):
+              return isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value) is not None
+
+          def is_id(value):
+              return type(value) is int and value > 0
+
+          def has_time(data, key):
+              value = data.get(key)
+              if value is None or value == '':
+                  return False
+              if not isinstance(value, str) or len(value) > 64:
+                  finish('AUTH_PROJECT_BUILD_HOLD_TIMING_SCHEMA')
+              try:
+                  parsed = datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+              except ValueError:
+                  finish('AUTH_PROJECT_BUILD_HOLD_TIMING_SCHEMA')
+              if parsed.tzinfo is None:
+                  finish('AUTH_PROJECT_BUILD_HOLD_TIMING_SCHEMA')
+              return True
+
+          try:
+              # Documented account-scoped bearer list. A v2 user token may require a
+              # separately trusted account locator; no fallback or blind retry.
+              projects = get_json('/api/projects', 'AUTH')
+              if not isinstance(projects, list) or not all(isinstance(p, dict) for p in projects):
+                  finish('AUTH_HOLD_SCHEMA')
+              matches = [p for p in projects if p.get('name') == NAME]
+              if len(matches) != 1:
+                  finish('AUTH_PASS_PROJECT_NOT_UNIQUE_HOLD')
+              selected = matches[0]
+              if not all(is_id(selected.get(k)) for k in ('projectId', 'accountId')) or not all(is_path_segment(selected.get(k))
+                  for k in ('accountName', 'slug')) or not isinstance(selected.get('repositoryName'), str):
+                  finish('AUTH_PASS_PROJECT_HOLD_SCHEMA')
+              # Exact version API, not latest build. The same project identity must be returned.
+              target = '/api/projects/' + selected['accountName'] + '/' + selected['slug'] + '/build/' + VERSION
+              result = get_json(target, 'AUTH_PASS_PROJECT_BUILD')
+              project = result.get('project') if isinstance(result, dict) else None
+              build = result.get('build') if isinstance(result, dict) else None
+              if not isinstance(project, dict) or not isinstance(build, dict):
+                  finish('AUTH_PASS_PROJECT_BUILD_HOLD_SCHEMA')
+              keys = ('projectId', 'accountId', 'accountName', 'slug', 'name', 'repositoryName')
+              if any(type(project.get(k)) is not type(selected[k]) or project[k] != selected[k] for k in keys):
+                  finish('AUTH_PASS_PROJECT_BUILD_HOLD_PROJECT_MISMATCH')
+              commit = build.get('commitId')
+              if build.get('version') != VERSION or not isinstance(commit, str) or re.fullmatch(r'[0-9a-fA-F]{40}', commit) is None or not commit.lower().startswith(COMMIT_PREFIX):
+                  finish('AUTH_PASS_PROJECT_BUILD_HOLD_VERSION_OR_PREFIX_MISMATCH')
+              jobs = build.get('jobs')
+              if not is_id(build.get('buildId')) or not isinstance(jobs, list) or len(jobs) > 1000 or not all(isinstance(j, dict) for j in jobs):
+                  finish('AUTH_PASS_PROJECT_BUILD_HOLD_SCHEMA')
+              observed_status = build.get('status')
+              statuses = {'queued','starting','running','success','failed','cancelled','canceled'}
+              if not isinstance(observed_status, str) or observed_status.lower() not in statuses:
+                  finish('AUTH_PASS_PROJECT_BUILD_HOLD_STATUS_UNKNOWN')
+              created = has_time(build, 'created')
+              started = has_time(build, 'started')
+              finished = has_time(build, 'finished')
+              # Only fixed allow-listed status, bounded counts and field-presence booleans.
+              print('BUILD_STATUS_' + observed_status.upper())
+              print('JOB_COUNT=' + str(len(jobs)))
+              print('CREATED=' + str(created).lower() + ' STARTED=' + str(started).lower() + ' FINISHED=' + str(finished).lower())
+              finish('AUTH_PASS_UNIQUE_PROJECT_EXACT_VERSION_COMMIT_PREFIX_MATCH_NO_BUILD', 0)
+          finally:
+              signal.alarm(0)
+          PY
