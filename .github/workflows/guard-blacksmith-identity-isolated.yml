@@ -1,0 +1,370 @@
+name: Guard Blacksmith identity diagnostic (isolated)
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: guard-blacksmith-auth-isolated
+  cancel-in-progress: false
+jobs:
+  identity-only:
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check Primary identity only
+        id: primary
+        continue-on-error: true
+        shell: bash
+        env:
+          BLACKSMITH_TOKEN: ${{ secrets.EXECUTION_GUARD_BLACKSMITH_PRIMARY }}
+        run: |
+          python3 -I -B - primary <<'GUARD_DIAGNOSTIC_PY'
+          """One fixed Blacksmith MCP diagnostic. Never prints token, raw payloads or exceptions."""
+          import http.client
+          import json
+          import os
+          import re
+          import sys
+
+          HOST = "mcp.blacksmith.sh"
+          PATH = "/mcp"
+          VERSION = "2025-06-18"
+          MAX_BODY = 128 * 1024
+          ORGS = {"primary": "19wolfalone92", "secondary": "wolfie-ci-qualification"}
+          # Names advertised by the server are inventory only until their read contract is pinned.
+          KNOWN_VERSIONS = {VERSION, "2025-03-26", "2025-11-25"}
+
+          class Hold(Exception):
+              pass
+
+          def unique(items):
+              result = {}
+              for key, value in items:
+                  if key in result:
+                      raise Hold("UNEXPECTED_MCP_FORMAT")
+                  result[key] = value
+              return result
+
+          def decode(body):
+              return json.loads(body, object_pairs_hook=unique)
+
+          def messages(body, media):
+              if media == "application/json":
+                  return [decode(body)]
+              if media != "text/event-stream":
+                  raise Hold("UNEXPECTED_MCP_FORMAT")
+              items, event = [], []
+              for line in body.splitlines() + [b""]:
+                  if line.startswith(b"data:"):
+                      event.append(line[5:].lstrip(b" "))
+                  elif not line and event:
+                      items.append(decode(b"\n".join(event)))
+                      event = []
+              return items
+
+          class Client:
+              def __init__(self, token):
+                  if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/-]{8,4096}={0,2}", token):
+                      raise Hold("SECRET_MISSING_OR_INVALID_FORMAT")
+                  self.token, self.version, self.session = token, VERSION, None
+
+              def request(self, method, ident=None, params=None):
+                  msg = {"jsonrpc": "2.0", "method": method}
+                  if ident is not None:
+                      msg["id"] = ident
+                  if params is not None:
+                      msg["params"] = params
+                  headers = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json",
+                             "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": self.version}
+                  if self.session is not None:
+                      headers["Mcp-Session-Id"] = self.session
+
+                  # No proxy, redirects, retries, shell or configurable origin.
+                  c = http.client.HTTPSConnection(HOST, timeout=7)
+                  try:
+                      c.request("POST", PATH, body=json.dumps(msg).encode("ascii"), headers=headers)
+                      r = c.getresponse()
+                      if r.status in (401, 403):
+                          raise Hold("AUTH_REJECTED")
+                      if r.status != (202 if ident is None else 200):
+                          raise Hold("UNEXPECTED_HTTP_STATUS")
+                      if ident is None:
+                          return None
+                      if method == "initialize":
+                          sid = r.getheader("Mcp-Session-Id")
+                          if sid is not None and not re.fullmatch(r"[!-~]{1,512}", sid):
+                              raise Hold("UNEXPECTED_MCP_FORMAT")
+                          self.session = sid
+                      media = (r.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
+                      # Stop reading SSE on the exact reply; a server may keep the stream open.
+                      if media == "text/event-stream":
+                          body = bytearray()
+                          while len(body) <= MAX_BODY:
+                              line = r.readline(MAX_BODY - len(body) + 1)
+                              if not line:
+                                  break
+                              body.extend(line)
+                              if len(body) > MAX_BODY:
+                                  raise Hold("BODY_LIMIT")
+                              if line in (b"\n", b"\r\n"):
+                                  if any(type(x) is dict and type(x.get("id")) is int and x["id"] == ident
+                                         for x in messages(bytes(body), media)):
+                                      break
+                      else:
+                          body = r.read(MAX_BODY + 1)
+                      if len(body) > MAX_BODY:
+                          raise Hold("BODY_LIMIT")
+                      matches = [x for x in messages(bytes(body), media) if type(x) is dict and
+                                 type(x.get("id")) is int and x["id"] == ident]
+                      if len(matches) != 1 or matches[0].get("jsonrpc") != "2.0":
+                          raise Hold("UNEXPECTED_MCP_FORMAT")
+                      if "error" in matches[0]:
+                          raise Hold("MCP_REJECTED")
+                      return matches[0].get("result")
+                  finally:
+                      c.close()
+
+          def org_observation(result, expected):
+              if type(result) is not dict or result.get("isError") is True:
+                  raise Hold("WHOAMI_FAILED")
+              data = result.get("structuredContent")
+              if type(data) is not dict:
+                  items = result.get("content")
+                  if type(items) is not list or len(items) != 1 or type(items[0]) is not dict or items[0].get("type") != "text":
+                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+                  try:
+                      data = decode(items[0]["text"])
+                  except (ValueError, KeyError, TypeError):
+                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED") from None
+              if type(data) is not dict:
+                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+              holder = data.get("organization")
+              slug = holder.get("slug") if type(holder) is dict else None
+              # Match only an explicitly typed organization field. Never search arbitrary text.
+              if type(slug) is not str:
+                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+              if slug != expected:
+                  raise Hold("ORGANIZATION_MISMATCH")
+              access = data.get("access")
+              return {"organization": expected, "access": access if access in ("read_only", "read_write") else "UNVERIFIED"}
+
+          def exercise(client, expected):
+              init = client.request("initialize", 1, {
+                  "protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "guard-readonly-diagnostic", "version": "1"}})
+              if type(init) is not dict or type(init.get("protocolVersion")) is not str or init["protocolVersion"] not in KNOWN_VERSIONS:
+                  raise Hold("PROTOCOL_UNSUPPORTED")
+              client.version = init["protocolVersion"]
+              client.request("notifications/initialized")
+              inventory = client.request("tools/list", 2)
+              tools = inventory.get("tools") if type(inventory) is dict else None
+              if type(tools) is not list or not 1 <= len(tools) <= 150:
+                  raise Hold("TOOLS_UNAVAILABLE")
+              matches = [t for t in tools if type(t) is dict and t.get("name") == "whoami"]
+              if len(matches) != 1 or type(matches[0].get("inputSchema")) is not dict:
+                  raise Hold("WHOAMI_UNAVAILABLE")
+              schema = matches[0]["inputSchema"]
+              if schema.get("type") != "object" or schema.get("required", []) != []:
+                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+              # Never invoke provider-advertised arbitrary tool names.
+              obs = org_observation(client.request("tools/call", 3, {"name": "whoami", "arguments": {}}), expected)
+              return {"state":"IDENTITY_ONLY", **obs, "quota":"UNVERIFIED", "spendLimits":"UNVERIFIED",
+                      "authority":False, "dispatch":False}
+
+          def main(args):
+              fixed = {"authority":False, "dispatch":False}
+              try:
+                  if len(args) != 1 or args[0] not in ORGS:
+                      raise Hold("INVALID_SLOT")
+                  result = exercise(Client(os.environ.pop("BLACKSMITH_TOKEN", None)), ORGS[args[0]])
+                  print(json.dumps(result, sort_keys=True))
+                  return 2  # Identity-only is never a fully qualified telemetry envelope.
+              except Hold as e:
+                  print(json.dumps({"state":"HOLD", "reason":e.args[0], **fixed}, sort_keys=True))
+              except Exception:
+                  print(json.dumps({"state":"HOLD", "reason":"TRANSPORT_OR_FORMAT", **fixed}, sort_keys=True))
+              return 2
+
+          if __name__ == "__main__":
+              sys.exit(main(sys.argv[1:]))
+          GUARD_DIAGNOSTIC_PY
+      - name: Check Secondary identity only
+        id: secondary
+        continue-on-error: true
+        shell: bash
+        env:
+          BLACKSMITH_TOKEN: ${{ secrets.EXECUTION_GUARD_BLACKSMITH_SECONDARY }}
+        run: |
+          python3 -I -B - secondary <<'GUARD_DIAGNOSTIC_PY'
+          """One fixed Blacksmith MCP diagnostic. Never prints token, raw payloads or exceptions."""
+          import http.client
+          import json
+          import os
+          import re
+          import sys
+
+          HOST = "mcp.blacksmith.sh"
+          PATH = "/mcp"
+          VERSION = "2025-06-18"
+          MAX_BODY = 128 * 1024
+          ORGS = {"primary": "19wolfalone92", "secondary": "wolfie-ci-qualification"}
+          # Names advertised by the server are inventory only until their read contract is pinned.
+          KNOWN_VERSIONS = {VERSION, "2025-03-26", "2025-11-25"}
+
+          class Hold(Exception):
+              pass
+
+          def unique(items):
+              result = {}
+              for key, value in items:
+                  if key in result:
+                      raise Hold("UNEXPECTED_MCP_FORMAT")
+                  result[key] = value
+              return result
+
+          def decode(body):
+              return json.loads(body, object_pairs_hook=unique)
+
+          def messages(body, media):
+              if media == "application/json":
+                  return [decode(body)]
+              if media != "text/event-stream":
+                  raise Hold("UNEXPECTED_MCP_FORMAT")
+              items, event = [], []
+              for line in body.splitlines() + [b""]:
+                  if line.startswith(b"data:"):
+                      event.append(line[5:].lstrip(b" "))
+                  elif not line and event:
+                      items.append(decode(b"\n".join(event)))
+                      event = []
+              return items
+
+          class Client:
+              def __init__(self, token):
+                  if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/-]{8,4096}={0,2}", token):
+                      raise Hold("SECRET_MISSING_OR_INVALID_FORMAT")
+                  self.token, self.version, self.session = token, VERSION, None
+
+              def request(self, method, ident=None, params=None):
+                  msg = {"jsonrpc": "2.0", "method": method}
+                  if ident is not None:
+                      msg["id"] = ident
+                  if params is not None:
+                      msg["params"] = params
+                  headers = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json",
+                             "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": self.version}
+                  if self.session is not None:
+                      headers["Mcp-Session-Id"] = self.session
+
+                  # No proxy, redirects, retries, shell or configurable origin.
+                  c = http.client.HTTPSConnection(HOST, timeout=7)
+                  try:
+                      c.request("POST", PATH, body=json.dumps(msg).encode("ascii"), headers=headers)
+                      r = c.getresponse()
+                      if r.status in (401, 403):
+                          raise Hold("AUTH_REJECTED")
+                      if r.status != (202 if ident is None else 200):
+                          raise Hold("UNEXPECTED_HTTP_STATUS")
+                      if ident is None:
+                          return None
+                      if method == "initialize":
+                          sid = r.getheader("Mcp-Session-Id")
+                          if sid is not None and not re.fullmatch(r"[!-~]{1,512}", sid):
+                              raise Hold("UNEXPECTED_MCP_FORMAT")
+                          self.session = sid
+                      media = (r.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
+                      # Stop reading SSE on the exact reply; a server may keep the stream open.
+                      if media == "text/event-stream":
+                          body = bytearray()
+                          while len(body) <= MAX_BODY:
+                              line = r.readline(MAX_BODY - len(body) + 1)
+                              if not line:
+                                  break
+                              body.extend(line)
+                              if len(body) > MAX_BODY:
+                                  raise Hold("BODY_LIMIT")
+                              if line in (b"\n", b"\r\n"):
+                                  if any(type(x) is dict and type(x.get("id")) is int and x["id"] == ident
+                                         for x in messages(bytes(body), media)):
+                                      break
+                      else:
+                          body = r.read(MAX_BODY + 1)
+                      if len(body) > MAX_BODY:
+                          raise Hold("BODY_LIMIT")
+                      matches = [x for x in messages(bytes(body), media) if type(x) is dict and
+                                 type(x.get("id")) is int and x["id"] == ident]
+                      if len(matches) != 1 or matches[0].get("jsonrpc") != "2.0":
+                          raise Hold("UNEXPECTED_MCP_FORMAT")
+                      if "error" in matches[0]:
+                          raise Hold("MCP_REJECTED")
+                      return matches[0].get("result")
+                  finally:
+                      c.close()
+
+          def org_observation(result, expected):
+              if type(result) is not dict or result.get("isError") is True:
+                  raise Hold("WHOAMI_FAILED")
+              data = result.get("structuredContent")
+              if type(data) is not dict:
+                  items = result.get("content")
+                  if type(items) is not list or len(items) != 1 or type(items[0]) is not dict or items[0].get("type") != "text":
+                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+                  try:
+                      data = decode(items[0]["text"])
+                  except (ValueError, KeyError, TypeError):
+                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED") from None
+              if type(data) is not dict:
+                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+              holder = data.get("organization")
+              slug = holder.get("slug") if type(holder) is dict else None
+              # Match only an explicitly typed organization field. Never search arbitrary text.
+              if type(slug) is not str:
+                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+              if slug != expected:
+                  raise Hold("ORGANIZATION_MISMATCH")
+              access = data.get("access")
+              return {"organization": expected, "access": access if access in ("read_only", "read_write") else "UNVERIFIED"}
+
+          def exercise(client, expected):
+              init = client.request("initialize", 1, {
+                  "protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "guard-readonly-diagnostic", "version": "1"}})
+              if type(init) is not dict or type(init.get("protocolVersion")) is not str or init["protocolVersion"] not in KNOWN_VERSIONS:
+                  raise Hold("PROTOCOL_UNSUPPORTED")
+              client.version = init["protocolVersion"]
+              client.request("notifications/initialized")
+              inventory = client.request("tools/list", 2)
+              tools = inventory.get("tools") if type(inventory) is dict else None
+              if type(tools) is not list or not 1 <= len(tools) <= 150:
+                  raise Hold("TOOLS_UNAVAILABLE")
+              matches = [t for t in tools if type(t) is dict and t.get("name") == "whoami"]
+              if len(matches) != 1 or type(matches[0].get("inputSchema")) is not dict:
+                  raise Hold("WHOAMI_UNAVAILABLE")
+              schema = matches[0]["inputSchema"]
+              if schema.get("type") != "object" or schema.get("required", []) != []:
+                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
+              # Never invoke provider-advertised arbitrary tool names.
+              obs = org_observation(client.request("tools/call", 3, {"name": "whoami", "arguments": {}}), expected)
+              return {"state":"IDENTITY_ONLY", **obs, "quota":"UNVERIFIED", "spendLimits":"UNVERIFIED",
+                      "authority":False, "dispatch":False}
+
+          def main(args):
+              fixed = {"authority":False, "dispatch":False}
+              try:
+                  if len(args) != 1 or args[0] not in ORGS:
+                      raise Hold("INVALID_SLOT")
+                  result = exercise(Client(os.environ.pop("BLACKSMITH_TOKEN", None)), ORGS[args[0]])
+                  print(json.dumps(result, sort_keys=True))
+                  return 2  # Identity-only is never a fully qualified telemetry envelope.
+              except Hold as e:
+                  print(json.dumps({"state":"HOLD", "reason":e.args[0], **fixed}, sort_keys=True))
+              except Exception:
+                  print(json.dumps({"state":"HOLD", "reason":"TRANSPORT_OR_FORMAT", **fixed}, sort_keys=True))
+              return 2
+
+          if __name__ == "__main__":
+              sys.exit(main(sys.argv[1:]))
+          GUARD_DIAGNOSTIC_PY
+      - name: Keep qualification on hold until telemetry is validated
+        shell: bash
+        run: |
+          echo 'HOLD: identity diagnostic is not telemetry or dispatch qualification.'
+          exit 2
