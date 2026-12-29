@@ -2,7 +2,7 @@ name: GitVerse read-only auth qualification
 on:
   push:
     branches:
-      - qualification/gitverse-auth-readonly-20261230
+      - qualification/gitverse-auth-readonly-r2-20261230
 
 permissions: {}
 jobs:
@@ -27,7 +27,7 @@ jobs:
 
           def probe(token, make_connection=http.client.HTTPSConnection):
               result = {"authenticated": False, "admission": "HOLD",
-                        "quota": "NOT_READ_UI_ONLY"}
+                        "quota": "NOT_READ_UI_ONLY", "responseType": "NOT_RECEIVED"}
               if not token or len(token) > 16384 or any(ord(c) < 33 or ord(c) > 126 for c in token):
                   result["status"] = "SECRET_MISSING_OR_INVALID_HTTP_VALUE"
                   return result
@@ -38,6 +38,9 @@ jobs:
                     "Accept": "application/vnd.gitverse.object+json;version=1", "User-Agent": "readonly-qualification",
                     "Accept-Encoding": "identity", "Connection": "close"})
                   resp = conn.getresponse()
+                  mime = resp.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+                  result["responseType"] = {"application/vnd.gitverse.object+json": "VENDOR_JSON",
+                      "application/json": "STANDARD_JSON"}.get(mime, "OTHER")
                   if resp.status == 401:
                       result["status"] = "UNAUTHORIZED"
                   elif resp.status == 403:
@@ -46,7 +49,7 @@ jobs:
                       result["status"] = "REDIRECT_REJECTED"
                   elif resp.status != 200:
                       result["status"] = "HTTP_ERROR"
-                  elif resp.getheader("Content-Type", "").split(";", 1)[0].strip().lower() != "application/vnd.gitverse.object+json":
+                  elif result["responseType"] == "OTHER":
                       result["status"] = "INVALID_RESPONSE_TYPE"
                   else:
                       raw = resp.read(MAX + 1)
