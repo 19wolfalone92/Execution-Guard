@@ -1,0 +1,124 @@
+name: Guard Harness authentication (isolated read-only)
+on:
+  push:
+    branches:
+      - qualification/harness-auth-readonly-20261230
+    paths:
+      - .github/workflows/guard-harness-auth-readonly.yml
+permissions: {}
+concurrency:
+  group: guard-harness-auth-readonly-20261230
+  cancel-in-progress: false
+jobs:
+  profile:
+    if: github.repository_id == '1471469300' && github.event.repository.private == false && github.ref == 'refs/heads/qualification/harness-auth-readonly-20261230' && github.event_name == 'push' && github.event.created == true && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read authenticated profile without revealing identity
+        env:
+          HARNESS_TOKEN: ${{ secrets.HARNESS }}
+        shell: bash
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import http.client
+          import json
+          import os
+          import signal
+          import ssl
+          from urllib.parse import urlencode
+
+          LIMIT = 256 * 1024
+
+          def finish(status, code=1):
+              print(status)
+              raise SystemExit(code)
+
+          def unique_object(pairs):
+              out = {}
+              for key, value in pairs:
+                  if key in out:
+                      raise ValueError('duplicate key')
+                  out[key] = value
+              return out
+
+          def deadline(*_):
+              raise TimeoutError('request deadline')
+
+          token = os.environ.pop('HARNESS_TOKEN', '')
+          if not token:
+              finish('HOLD_SECRET_MISSING')
+          if len(token) > 8192 or any(ord(c) < 33 or ord(c) > 126 for c in token):
+              finish('HOLD_HEADER_INVALID')
+          fields = token.split('.')
+          if len(fields) != 4 or not all(fields) or fields[0] not in ('pat', 'sat', 'st'):
+              finish('HOLD_ACCOUNT_ID_NOT_EXTRACTABLE')
+          if fields[0] != 'pat':
+              finish('HOLD_TOKEN_TYPE_NOT_PAT')
+          # Official CLI format: type.accountId.tokenId.secret. No account IDs in logs.
+          path = '/ng/api/user/currentUser?' + urlencode({'accountIdentifier': fields[1]})
+          # Constrain the literal path to one URL-safe account segment.
+          account_id = fields[1]
+          if len(account_id) > 256 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_' for c in account_id):
+              finish('HOLD_ACCOUNT_PATH_UNSUPPORTED')
+          signal.signal(signal.SIGALRM, deadline)
+          signal.alarm(40)
+
+          def get_json(target, phase):
+              connection = None
+              try:
+                  # Direct fixed HTTPS host; http.client never follows redirects.
+                  connection = http.client.HTTPSConnection('app.harness.io', 443, timeout=15,
+                      context=ssl.create_default_context())
+                  connection.request('GET', target, headers={'x-api-key': token,
+                      'Accept': 'application/json', 'Accept-Encoding': 'identity'})
+                  response = connection.getresponse()
+                  if response.status in (401, 403):
+                      finish(phase + '_HOLD_HTTP_' + str(response.status))
+                  if 300 <= response.status < 400:
+                      finish(phase + '_HOLD_REDIRECT_REFUSED')
+                  if response.status != 200:
+                      finish(phase + '_HOLD_HTTP_OTHER')
+                  if response.getheader('Content-Type', '').split(';', 1)[0].strip().lower() != 'application/json':
+                      finish(phase + '_HOLD_SCHEMA')
+                  raw = response.read(LIMIT + 1)
+                  if len(raw) > LIMIT:
+                      finish(phase + '_HOLD_RESPONSE_LIMIT')
+                  try:
+                      doc = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
+                  except (ValueError, UnicodeError, RecursionError):
+                      finish(phase + '_HOLD_SCHEMA')
+                  if not isinstance(doc, dict) or ('status' in doc and doc['status'] != 'SUCCESS'):
+                      finish(phase + '_HOLD_SCHEMA')
+                  data = doc.get('data')
+                  if not isinstance(data, dict):
+                      finish(phase + '_HOLD_SCHEMA')
+                  return data
+              except Exception:
+                  finish(phase + '_HOLD_NETWORK_OR_PROTOCOL')
+              finally:
+                  if connection is not None:
+                      try:
+                          connection.close()
+                      except Exception:
+                          pass
+
+          try:
+              profile = get_json(path, 'IDENTITY')
+              if not all(isinstance(profile.get(k), str) and 0 < len(profile[k]) <= 1024
+                  for k in ('uuid', 'email')):
+                  finish('IDENTITY_HOLD_SCHEMA')
+              # GET account path and identifier field are in the official Go SDK model.
+              account = get_json('/ng/api/accounts/' + account_id + '?' +
+                  urlencode({'accountIdentifier': account_id}), 'IDENTITY_PASS_ACCOUNT')
+              if not isinstance(account.get('identifier'), str):
+                  finish('IDENTITY_PASS_ACCOUNT_HOLD_SCHEMA')
+              if account['identifier'] != account_id:
+                  finish('IDENTITY_PASS_ACCOUNT_HOLD_IDENTIFIER_MISMATCH')
+              # Account read permission and ID match are proven, not owner identity,
+              # effective permission set, regional eligibility or spending limits.
+              finish('IDENTITY_PASS_ACCOUNT_ID_MATCH_READ_PERMITTED_NO_BUILD', 0)
+          finally:
+              signal.alarm(0)
+          PY
