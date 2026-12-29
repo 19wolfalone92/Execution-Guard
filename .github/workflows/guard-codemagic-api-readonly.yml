@@ -1,0 +1,67 @@
+name: Guard Codemagic API read-only qualification
+on:
+  push:
+    branches:
+      - qualification/codemagic-auth-readonly-20261230
+    paths:
+      - .github/workflows/guard-codemagic-api-readonly.yml
+permissions: {}
+concurrency:
+  group: guard-codemagic-auth-readonly-20261230
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: ${{ github.repository_id == '1471469300' && github.ref == 'refs/heads/qualification/codemagic-auth-readonly-20261230' && github.event_name == 'push' && github.event.created == true && github.event.repository.private == false && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check exact app authorization without starting a build
+        shell: bash
+        env:
+          CM_TOKEN: ${{ secrets.CODEMAGIC }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, re, ssl, sys, urllib.error, urllib.request
+          def finish(status, code=1):
+              print(status)
+              sys.exit(code)
+          class DenyRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          token = os.environ.get("CM_TOKEN", "")
+          if not token:
+              finish("SECRET_MISSING")
+          if any(ord(c) < 33 or ord(c) > 126 for c in token):
+              finish("SECRET_FORMAT_HOLD")
+          opener = urllib.request.build_opener(
+              urllib.request.ProxyHandler({}), DenyRedirect(),
+              urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+          try:
+              with opener.open(urllib.request.Request(
+                  "https://api.codemagic.io/apps",
+                  headers={"x-auth-token": token, "Accept": "application/json"},
+                  method="GET"), timeout=15) as response:
+                  data = response.read(262145)
+                  if response.status != 200: finish("HTTP_OTHER")
+          except urllib.error.HTTPError as error:
+              finish("AUTH_HTTP_401" if error.code == 401 else
+                     "AUTH_HTTP_403" if error.code == 403 else "HTTP_OTHER")
+          except Exception:
+              finish("NETWORK_HOLD")
+          if len(data) > 262144:
+              finish("RESPONSE_LIMIT_HOLD")
+          try:
+              apps = json.loads(data)["applications"]
+              if not isinstance(apps, list): finish("SCHEMA_HOLD")
+              matched = [a for a in apps if isinstance(a, dict)
+                  and isinstance(a.get("_id"), str)
+                  and re.fullmatch(r"[0-9a-f]{24}", a["_id"])
+                  and hashlib.sha256(a["_id"].encode()).hexdigest() ==
+                  "bc0609fa3165862c863f5ef01706e71a2c7e34558ad39bb016fac4a4ff03cd80"
+                  and a.get("appName") == "Execution-Guard"]
+          except Exception:
+              finish("SCHEMA_HOLD")
+          if len(matched) != 1:
+              finish("AUTH_OK_EXACT_APP_HOLD")
+          finish("AUTH_PASS_EXACT_APP_MATCH_NO_BUILD", 0)
+          PY
