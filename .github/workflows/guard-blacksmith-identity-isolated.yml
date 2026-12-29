@@ -1,15 +1,13 @@
 name: Guard Blacksmith identity diagnostic (isolated)
 on:
-  push:
-    branches: [qualification/blacksmith-auth-readonly-20261229]
-    paths: [.github/workflows/guard-blacksmith-identity-isolated.yml]
+  workflow_dispatch:
 permissions: {}
 concurrency:
   group: guard-blacksmith-auth-isolated
   cancel-in-progress: false
 jobs:
   identity-only:
-    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'push' && github.repository_id == '1471469300'
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
