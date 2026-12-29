@@ -1,13 +1,15 @@
 name: Guard Blacksmith identity diagnostic (isolated)
 on:
-  workflow_dispatch:
+  push:
+    branches: [qualification/blacksmith-auth-readonly-20261229]
+    paths: [.github/workflows/guard-blacksmith-identity-isolated.yml]
 permissions: {}
 concurrency:
   group: guard-blacksmith-auth-isolated
   cancel-in-progress: false
 jobs:
   identity-only:
-    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'workflow_dispatch'
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'push' && github.repository_id == '1471469300'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -66,20 +68,22 @@ jobs:
               def __init__(self, token):
                   if token is None:
                       raise Hold("SECRET_NOT_IN_ENV")
-                  if not isinstance(token, str) or len(token)>4096:
-                      raise Hold("SECRET_FORMAT")
-                  token = token.strip(" \t\r\n")
+                  # Provider credentials are opaque: enforce header safety, not a local token grammar.
+                  if not isinstance(token, str) or len(token)>8192 or any(not 32<=ord(c)<=126 for c in token):
+                      raise Hold("SECRET_HEADER_UNSAFE")
+                  token=token.strip(" ")
                   if len(token)>=2 and token[0]==token[-1] and token[0] in ('"', "'"):
                       token=token[1:-1]
                   if token.startswith("Bearer "):
                       token=token[7:]
-                  if not token:
+                  if not token or not token.strip(" "):
                       raise Hold("SECRET_EMPTY")
-                  if not re.fullmatch(r"[A-Za-z0-9._~+/-]+={0,8}", token):
-                      raise Hold("SECRET_FORMAT")
                   self.token, self.version, self.session = token, VERSION, None
 
               def request(self, method, ident=None, params=None):
+                  if method not in ("initialize","notifications/initialized","tools/list","tools/call") or (
+                      method=="tools/call" and params!={"name":"whoami","arguments":{}}):
+                      raise Hold("READ_ONLY_SCOPE")
                   msg = {"jsonrpc": "2.0", "method": method}
                   if ident is not None:
                       msg["id"] = ident
@@ -95,8 +99,10 @@ jobs:
                   try:
                       c.request("POST", PATH, body=json.dumps(msg).encode("ascii"), headers=headers)
                       r = c.getresponse()
-                      if r.status in (401, 403):
-                          raise Hold("AUTH_REJECTED")
+                      if r.status == 401:
+                          raise Hold("PROVIDER_HTTP_401")
+                      if r.status == 403:
+                          raise Hold("PROVIDER_HTTP_403")
                       if r.status != (202 if ident is None else 200):
                           raise Hold("UNEXPECTED_HTTP_STATUS")
                       if ident is None:
@@ -253,20 +259,22 @@ jobs:
               def __init__(self, token):
                   if token is None:
                       raise Hold("SECRET_NOT_IN_ENV")
-                  if not isinstance(token, str) or len(token)>4096:
-                      raise Hold("SECRET_FORMAT")
-                  token = token.strip(" \t\r\n")
+                  # Provider credentials are opaque: enforce header safety, not a local token grammar.
+                  if not isinstance(token, str) or len(token)>8192 or any(not 32<=ord(c)<=126 for c in token):
+                      raise Hold("SECRET_HEADER_UNSAFE")
+                  token=token.strip(" ")
                   if len(token)>=2 and token[0]==token[-1] and token[0] in ('"', "'"):
                       token=token[1:-1]
                   if token.startswith("Bearer "):
                       token=token[7:]
-                  if not token:
+                  if not token or not token.strip(" "):
                       raise Hold("SECRET_EMPTY")
-                  if not re.fullmatch(r"[A-Za-z0-9._~+/-]+={0,8}", token):
-                      raise Hold("SECRET_FORMAT")
                   self.token, self.version, self.session = token, VERSION, None
 
               def request(self, method, ident=None, params=None):
+                  if method not in ("initialize","notifications/initialized","tools/list","tools/call") or (
+                      method=="tools/call" and params!={"name":"whoami","arguments":{}}):
+                      raise Hold("READ_ONLY_SCOPE")
                   msg = {"jsonrpc": "2.0", "method": method}
                   if ident is not None:
                       msg["id"] = ident
@@ -282,8 +290,10 @@ jobs:
                   try:
                       c.request("POST", PATH, body=json.dumps(msg).encode("ascii"), headers=headers)
                       r = c.getresponse()
-                      if r.status in (401, 403):
-                          raise Hold("AUTH_REJECTED")
+                      if r.status == 401:
+                          raise Hold("PROVIDER_HTTP_401")
+                      if r.status == 403:
+                          raise Hold("PROVIDER_HTTP_403")
                       if r.status != (202 if ident is None else 200):
                           raise Hold("UNEXPECTED_HTTP_STATUS")
                       if ident is None:
