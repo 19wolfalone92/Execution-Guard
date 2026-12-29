@@ -1,0 +1,21 @@
+workflows:
+  guard-readonly-qualification:
+    name: Guard manual read-only qualification
+    instance_type: mac_mini_m2
+    max_build_duration: 5
+    scripts:
+      - name: Verify pinned Git source and machine basics
+        script: |
+          set -eu
+          # Never treat this script or its output as a dispatch grant.
+          test "${GUARD_CODEMAGIC_ADMISSION:-}" = "QUALIFIED_MANUAL_DEV_ONLY" || {
+            printf '%s\n' 'HOLD: Codemagic admission is not established.'
+            exit 1
+          }
+          test "$(git cat-file -p HEAD | sed -n '/^$/q; s/^parent //p')" = e67eabf36f7190b9f5a5185f28e833cd6e531b03
+          test "$(git hash-object package.json)" = f04f6a66fa8c1beecd8a820029084697ff8b2a7b
+          git rev-parse HEAD
+          shasum -a 256 package.json codemagic.yaml
+          uname -s -m
+          sysctl -n hw.ncpu hw.memsize
+          printf '%s\n' 'DEV_READONLY_SOURCE_PROBE_PASS'
