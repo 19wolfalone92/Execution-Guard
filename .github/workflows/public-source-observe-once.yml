@@ -1,0 +1,147 @@
+# LOCAL DRAFT ONLY. Do not publish without separate host/owner observer admission.
+name: Public source observation (one shot)
+on:
+  push:
+    branches:
+      - audit/public-source-observe-20261230-once
+permissions: {}
+concurrency:
+  group: public-source-observe-20261230-once
+  cancel-in-progress: false
+jobs:
+  public-audit:
+    if: ${{ github.event_name == 'push' && github.event.created == true && github.ref == 'refs/heads/audit/public-source-observe-20261230-once' && github.repository == '19wolfalone92/Execution-Guard' && github.repository_id == '1471469300' && github.event.repository.private == false && github.run_attempt == 1 }}
+    name: Audit ${{ matrix.audit }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        audit: [lock-contract, backup-boundaries, repository-read-boundaries]
+    steps:
+      - name: Pinned public bytes and offline checks
+        env:
+          AUDIT_KIND: ${{ matrix.audit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -B - <<'PY'
+          import base64, hashlib, json, os, re, subprocess, sys, tempfile, time
+          import urllib.request, urllib.parse
+          from pathlib import Path
+          REF = '750471047faae58a8874de7915d7bc11819165de'
+          REPO = '19wolfalone92/Execution-Guard'
+          PINS = {
+            'package.json': (413,'e644b6acacd38e600ee6012b2652b12626a2fb0d3fb8254af948aeda701cd85c','f04f6a66fa8c1beecd8a820029084697ff8b2a7b'),
+            'package-lock.json': (73182,'2ad77332f4456588dbb89076f97e1287d8b3474be20f525b624a00c7cd30e9e6','0c88c67acc7d6f62e0d1e1aaabac6d72227bf552'),
+            'qualification/backup-evidence.mjs': (10209,'2297b1cde0ba2a77f53356d53db6147fccaacfd9d33a3a36b23bd125c4e6b223','3a0ca45f278fffe5072de12ab5a1259c53e0c888'),
+            'github-read.mjs': (862,'020b86ca4fc003c7dd66b0b2b6380dc306a099933cf947894f32036a8e1df867','5d34716e3340b55b1eef295bff4459661e4e9fb6')
+          }
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          public = urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          sha = lambda b: hashlib.sha256(b).hexdigest()
+          def exact_public(path):
+              length, digest, blob = PINS[path]
+              url = 'https://raw.githubusercontent.com/'+REPO+'/'+REF+'/'+path
+              req = urllib.request.Request(url,method='GET',headers={'User-Agent':'public-source-observation/1','Accept':'application/octet-stream'})
+              with public.open(req,timeout=10) as response:
+                  if response.status!=200 or response.geturl()!=url: raise ValueError('public-response')
+                  data=response.read(length+1)
+              if len(data)!=length or sha(data)!=digest or hashlib.sha1(b'blob '+str(length).encode()+b'\0'+data).hexdigest()!=blob:
+                  raise ValueError('source-pin')
+              sources.append(dict(path=path,bytes=length,sha256=digest,git_blob_sha1=blob))
+              return data
+          def case(name,ok):
+              checks.append(dict(id=name,ok=bool(ok)))
+          def lock_audit():
+              pkg=json.loads(exact_public('package.json'))
+              lock=json.loads(exact_public('package-lock.json'))
+              root=lock['packages']['']
+              case('root-metadata-match',lock['lockfileVersion']==3 and all(root.get(k)==pkg.get(k) for k in ('name','version','dependencies','devDependencies','engines')))
+              case('direct-exact-versions',all(lock['packages'].get('node_modules/'+n,{}).get('version')==v for group in ('dependencies','devDependencies') for n,v in pkg[group].items()))
+              case('override-all-matching-instances',all(any(k.endswith('/'+n) for k in lock['packages']) and all(r['version']==v for k,r in lock['packages'].items() if k.endswith('/'+n)) for n,v in pkg['overrides'].items()))
+              records=[r for k,r in lock['packages'].items() if k]
+              def confined(r):
+                  u=urllib.parse.urlsplit(r.get('resolved',''))
+                  return bool(r.get('version') and u.scheme=='https' and u.netloc=='registry.npmjs.org' and not u.username and not u.password and not u.query and not u.fragment)
+              case('registry-only-https',bool(records) and all(confined(r) for r in records))
+              case('integrity-pins-all-resolved',all(re.fullmatch(r'sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}',r.get('integrity','')) for r in records))
+              case('private-package-no-install-or-publish',pkg.get('private') is True)
+          CODE_BACKUP = r'''
+          import {pathToFileURL} from 'node:url';
+          globalThis.fetch=()=>{throw Error('offline audit')};
+          const m=await import(pathToFileURL(process.argv[1]));
+          const checks=[];
+          const add=(id,fn)=>{let ok=false;try{ok=fn()===true}catch{}checks.push({id,ok})};
+          const rejects=fn=>{try{fn();return false}catch{return true}};
+          add('canonical-key-order',()=>m.canonical({z:1,a:{q:'x',b:2}})===m.canonical({a:{b:2,q:'x'},z:1}));
+          add('canonical-unsupported-values',()=>[new Date(0),NaN,Infinity,Symbol('fixture')].every(x=>rejects(()=>m.canonical(x))));
+          // A genuine new edge check: a hole must not silently collapse to [].
+          add('canonical-sparse-array-rejected',()=>rejects(()=>m.canonical(Array(1))));
+          const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
+          add('deployment-duplicate-version-rejected',()=>!m.deploymentMetadata([{id:id(1),versions:[{id:id(2),percentage:50},{id:id(2),percentage:50}]}]));
+          add('deployment-typed-weight-rejected',()=>!m.deploymentMetadata([{id:id(1),versions:[{id:id(2),percentage:'100'}]}]));
+          add('identifier-quoted-not-expression',()=>m.typedProjection(['a"b'],'blocked').includes('typeof("a""b")'));
+          console.log(JSON.stringify(checks));
+          '''
+          CODE_SCOPE = r'''
+          import {pathToFileURL} from 'node:url';
+          globalThis.fetch=()=>{throw Error('offline audit')};
+          const m=await import(pathToFileURL(process.argv[1]));
+          const marker='local-noncredential-fixture';
+          const checks=[];
+          const run=async(id,url,opts,shouldAttach,withFixture=true)=>{
+            let seen=null,ok=false;
+            try {
+              const base=async(u,o)=>{seen={auth:o.headers.get('authorization'),redirect:o.redirect};return null};
+              const f=m.githubReadFetcher(withFixture?{EG_GITHUB_READ_TOKEN:marker}:{},base);
+              await f(url,opts);
+              ok=seen?.auth===(shouldAttach?'Bearer '+marker:null)&&seen.redirect==='manual';
+            } catch {}
+            checks.push({id,ok});
+          };
+          const path='/repos/19wolfalone92/Execution-Guard';
+          await run('userinfo-deny','https://fixture@api.github.com'+path,{},false);
+          await run('alternate-port-deny','https://api.github.com:444'+path,{},false);
+          await run('caller-header-erased','https://api.github.com'+path,{headers:{aUtHoRiZaTiOn:'local-fixture-header'}},false,false);
+          await run('head-not-get','https://api.github.com'+path,{method:'HEAD'},false);
+          await run('manual-redirect-overrides-caller','https://api.github.com'+path,{redirect:'follow'},true);
+          console.log(JSON.stringify(checks));
+          '''
+          def module_audit(path, code):
+              source=exact_public(path)
+              with tempfile.TemporaryDirectory(prefix='public-source-observer-') as name:
+                  file=Path(name)/'source.mjs';file.write_bytes(source)
+                  # Reviewed pinned module imports builtins only, and the stub in
+                  # scope job contains no real credential or network fetch.
+                  run=subprocess.run(['node','--input-type=module','-e',code,str(file)],
+                   env={'PATH':os.defpath+':'+os.environ.get('PATH',''),'LC_ALL':'C.UTF-8'},
+                   stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                   timeout=15,check=True)
+                  if len(run.stdout)>4096:raise ValueError('output-bound')
+                  out=json.loads(run.stdout)
+                  if not isinstance(out,list) or not 1<=len(out)<=10 or any(type(c) is not dict or set(c)!={'id','ok'} or type(c['ok']) is not bool or not re.fullmatch('[a-z0-9-]{1,64}',c['id']) for c in out):raise ValueError('receipt-shape')
+                  checks.extend(out)
+          kind=os.environ.get('AUDIT_KIND','')
+          if kind not in ('lock-contract','backup-boundaries','repository-read-boundaries'):raise SystemExit(2)
+          if os.environ.get('GITHUB_REPOSITORY')!=REPO or os.environ.get('GITHUB_RUN_ATTEMPT')!='1':raise SystemExit(2)
+          wall0=time.time_ns();mono0=time.monotonic_ns();sources=[];checks=[];error=None
+          try:
+              if kind=='lock-contract':lock_audit()
+              elif kind=='backup-boundaries':module_audit('qualification/backup-evidence.mjs',CODE_BACKUP)
+              else:module_audit('github-read.mjs',CODE_SCOPE)
+          except (Exception,):error='PUBLIC_READ_OR_CHECK_HOLD'
+          mono1=time.monotonic_ns();wall1=time.time_ns()
+          status='PASS' if not error and checks and all(c['ok'] for c in checks) else 'HOLD'
+          payload=dict(schema='public-source-observation/1',kind=kind,repository=REPO,source_commit=REF,
+              run_id=os.environ.get('GITHUB_RUN_ID',''),run_attempt=1,sources=sources,source_count=len(sources),
+              check_count=len(checks),checks_passed=sum(c['ok'] for c in checks),status=status,
+              started_utc_ns=wall0,ended_utc_ns=wall1,monotonic_elapsed_ns=mono1-mono0,
+              authority=False,dispatch=False,mayRetry=False,hostAdmission=False)
+          wire=json.dumps(payload,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode()
+          print(json.dumps(dict(receipt=payload,receipt_sha256=sha(wire)),sort_keys=True,separators=(',',':')))
+          raise SystemExit(0 if status=='PASS' else 1)
+          PY
