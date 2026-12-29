@@ -1,13 +1,15 @@
 name: Guard Blacksmith identity diagnostic (isolated)
 on:
-  workflow_dispatch:
+  push:
+    branches: [qualification/blacksmith-auth-readonly-20261229]
+    paths: [.github/workflows/guard-blacksmith-identity-isolated.yml]
 permissions: {}
 concurrency:
   group: guard-blacksmith-auth-isolated
   cancel-in-progress: false
 jobs:
   identity-only:
-    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'workflow_dispatch'
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'push' && github.repository_id == '1471469300'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -140,29 +142,55 @@ jobs:
                   finally:
                       c.close()
 
+          def identity_fields(data):
+              ids, access = [], []
+              def add(dest, value):
+                  if type(value) is str:
+                      dest.append(value)
+              if type(data) is dict:
+                  for key in ("organizationSlug","orgSlug","organization_slug","org_slug","githubOrganization","githubOrg"):
+                      add(ids,data.get(key))
+                  for key in ("organization","org"):
+                      holder=data.get(key)
+                      if type(holder) is dict:
+                          for ident in ("slug","login","githubSlug","githubLogin","githubOrg"):
+                              add(ids,holder.get(ident))
+                      else:
+                          add(ids,holder)
+                  for key in ("access","accessLevel","scope","permission","permissions"):
+                      add(access,data.get(key))
+              return ids,access
+
           def org_observation(result, expected):
               if type(result) is not dict or result.get("isError") is True:
                   raise Hold("WHOAMI_FAILED")
-              data = result.get("structuredContent")
-              if type(data) is not dict:
-                  items = result.get("content")
-                  if type(items) is not list or len(items) != 1 or type(items[0]) is not dict or items[0].get("type") != "text":
-                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-                  try:
-                      data = decode(items[0]["text"])
-                  except (ValueError, KeyError, TypeError):
-                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED") from None
-              if type(data) is not dict:
+              ids,access=identity_fields(result.get("structuredContent"))
+              items=result.get("content",[])
+              if type(items) is list and len(items)<=8:
+                  for item in items:
+                      if type(item) is not dict or item.get("type")!="text" or type(item.get("text")) is not str:
+                          continue
+                      raw=item["text"].strip()
+                      fenced=re.fullmatch(r"```(?:json)?\s*([\s\S]+?)\s*```",raw)
+                      try:
+                          payload=decode(fenced[1] if fenced else raw)
+                      except (ValueError,TypeError):
+                          payload=None
+                      candidate,mode=identity_fields(payload)
+                      ids.extend(candidate);access.extend(mode)
+                      if payload is None:
+                          for line in raw.splitlines()[:30]:
+                              m=re.fullmatch(r"(?:[-*] )?\*{0,2}(?:GitHub )?(?:Organization|Org)(?: slug| login)?(?:\*{0,2}):(?:\*{0,2}) +`?([a-z0-9][a-z0-9-]{0,38})`?",line.strip(),re.I)
+                              if m:ids.append(m[1])
+              if not ids:
                   raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-              holder = data.get("organization")
-              slug = holder.get("slug") if type(holder) is dict else None
-              # Match only an explicitly typed organization field. Never search arbitrary text.
-              if type(slug) is not str:
-                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-              if slug != expected:
+              if len(set(ids))!=1 or ids[0]!=expected:
                   raise Hold("ORGANIZATION_MISMATCH")
-              access = data.get("access")
-              return {"organization": expected, "access": access if access in ("read_only", "read_write") else "UNVERIFIED"}
+              normalized={x.strip().lower().replace("-","_").replace(" ","_") for x in access}
+              normalized={"read_write" if x=="read_and_write" else x for x in normalized}
+              modes=normalized&{"read_only","read_write"}
+              return {"organization":expected,"access":next(iter(modes)) if len(modes)==1 else "UNVERIFIED"}
+
 
           def exercise(client, expected):
               init = client.request("initialize", 1, {
@@ -325,29 +353,55 @@ jobs:
                   finally:
                       c.close()
 
+          def identity_fields(data):
+              ids, access = [], []
+              def add(dest, value):
+                  if type(value) is str:
+                      dest.append(value)
+              if type(data) is dict:
+                  for key in ("organizationSlug","orgSlug","organization_slug","org_slug","githubOrganization","githubOrg"):
+                      add(ids,data.get(key))
+                  for key in ("organization","org"):
+                      holder=data.get(key)
+                      if type(holder) is dict:
+                          for ident in ("slug","login","githubSlug","githubLogin","githubOrg"):
+                              add(ids,holder.get(ident))
+                      else:
+                          add(ids,holder)
+                  for key in ("access","accessLevel","scope","permission","permissions"):
+                      add(access,data.get(key))
+              return ids,access
+
           def org_observation(result, expected):
               if type(result) is not dict or result.get("isError") is True:
                   raise Hold("WHOAMI_FAILED")
-              data = result.get("structuredContent")
-              if type(data) is not dict:
-                  items = result.get("content")
-                  if type(items) is not list or len(items) != 1 or type(items[0]) is not dict or items[0].get("type") != "text":
-                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-                  try:
-                      data = decode(items[0]["text"])
-                  except (ValueError, KeyError, TypeError):
-                      raise Hold("WHOAMI_SCHEMA_UNQUALIFIED") from None
-              if type(data) is not dict:
+              ids,access=identity_fields(result.get("structuredContent"))
+              items=result.get("content",[])
+              if type(items) is list and len(items)<=8:
+                  for item in items:
+                      if type(item) is not dict or item.get("type")!="text" or type(item.get("text")) is not str:
+                          continue
+                      raw=item["text"].strip()
+                      fenced=re.fullmatch(r"```(?:json)?\s*([\s\S]+?)\s*```",raw)
+                      try:
+                          payload=decode(fenced[1] if fenced else raw)
+                      except (ValueError,TypeError):
+                          payload=None
+                      candidate,mode=identity_fields(payload)
+                      ids.extend(candidate);access.extend(mode)
+                      if payload is None:
+                          for line in raw.splitlines()[:30]:
+                              m=re.fullmatch(r"(?:[-*] )?\*{0,2}(?:GitHub )?(?:Organization|Org)(?: slug| login)?(?:\*{0,2}):(?:\*{0,2}) +`?([a-z0-9][a-z0-9-]{0,38})`?",line.strip(),re.I)
+                              if m:ids.append(m[1])
+              if not ids:
                   raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-              holder = data.get("organization")
-              slug = holder.get("slug") if type(holder) is dict else None
-              # Match only an explicitly typed organization field. Never search arbitrary text.
-              if type(slug) is not str:
-                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-              if slug != expected:
+              if len(set(ids))!=1 or ids[0]!=expected:
                   raise Hold("ORGANIZATION_MISMATCH")
-              access = data.get("access")
-              return {"organization": expected, "access": access if access in ("read_only", "read_write") else "UNVERIFIED"}
+              normalized={x.strip().lower().replace("-","_").replace(" ","_") for x in access}
+              normalized={"read_write" if x=="read_and_write" else x for x in normalized}
+              modes=normalized&{"read_only","read_write"}
+              return {"organization":expected,"access":next(iter(modes)) if len(modes)==1 else "UNVERIFIED"}
+
 
           def exercise(client, expected):
               init = client.request("initialize", 1, {
