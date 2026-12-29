@@ -1,13 +1,15 @@
 name: Guard Blacksmith identity diagnostic (isolated)
 on:
-  workflow_dispatch:
+  push:
+    branches: [qualification/blacksmith-auth-readonly-20261229]
+    paths: [.github/workflows/guard-blacksmith-identity-isolated.yml]
 permissions: {}
 concurrency:
   group: guard-blacksmith-auth-isolated
   cancel-in-progress: false
 jobs:
   identity-only:
-    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'workflow_dispatch'
+    if: github.repository == '19wolfalone92/Execution-Guard' && github.ref == 'refs/heads/qualification/blacksmith-auth-readonly-20261229' && github.event_name == 'push' && github.repository_id == '1471469300'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -79,9 +81,10 @@ jobs:
                   self.token, self.version, self.session = token, VERSION, None
 
               def request(self, method, ident=None, params=None):
-                  if method not in ("initialize","notifications/initialized","tools/list","tools/call") or (
+                  if method not in ("initialize","notifications/initialized","tools/call") or (
                       method=="tools/call" and params!={"name":"whoami","arguments":{}}):
                       raise Hold("READ_ONLY_SCOPE")
+                  self.stage={"initialize":"INITIALIZE","notifications/initialized":"INITIALIZED","tools/call":"WHOAMI"}[method]
                   msg = {"jsonrpc": "2.0", "method": method}
                   if ident is not None:
                       msg["id"] = ident
@@ -170,33 +173,26 @@ jobs:
                   raise Hold("PROTOCOL_UNSUPPORTED")
               client.version = init["protocolVersion"]
               client.request("notifications/initialized")
-              inventory = client.request("tools/list", 2)
-              tools = inventory.get("tools") if type(inventory) is dict else None
-              if type(tools) is not list or not 1 <= len(tools) <= 150:
-                  raise Hold("TOOLS_UNAVAILABLE")
-              matches = [t for t in tools if type(t) is dict and t.get("name") == "whoami"]
-              if len(matches) != 1 or type(matches[0].get("inputSchema")) is not dict:
-                  raise Hold("WHOAMI_UNAVAILABLE")
-              schema = matches[0]["inputSchema"]
-              if schema.get("type") != "object" or schema.get("required", []) != []:
-                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-              # Never invoke provider-advertised arbitrary tool names.
-              obs = org_observation(client.request("tools/call", 3, {"name": "whoami", "arguments": {}}), expected)
+              # 'whoami' and its no-input use are published by Blacksmith.
+              # Do not fetch a large unneeded catalog or call any other tool.
+              obs = org_observation(client.request("tools/call", 2, {"name": "whoami", "arguments": {}}), expected)
               return {"state":"IDENTITY_ONLY", **obs, "quota":"UNVERIFIED", "spendLimits":"UNVERIFIED",
                       "authority":False, "dispatch":False}
 
           def main(args):
               fixed = {"authority":False, "dispatch":False}
+              client=None
               try:
                   if len(args) != 1 or args[0] not in ORGS:
                       raise Hold("INVALID_SLOT")
-                  result = exercise(Client(os.environ.pop("BLACKSMITH_TOKEN", None)), ORGS[args[0]])
+                  client=Client(os.environ.pop("BLACKSMITH_TOKEN", None))
+                  result = exercise(client, ORGS[args[0]])
                   print(json.dumps(result, sort_keys=True))
                   return 2  # Identity-only is never a fully qualified telemetry envelope.
               except Hold as e:
-                  print(json.dumps({"state":"HOLD", "reason":e.args[0], **fixed}, sort_keys=True))
+                  print(json.dumps({"state":"HOLD", "reason":e.args[0], "stage":getattr(client,"stage","LOCAL_INPUT"), **fixed}, sort_keys=True))
               except Exception:
-                  print(json.dumps({"state":"HOLD", "reason":"TRANSPORT_OR_FORMAT", **fixed}, sort_keys=True))
+                  print(json.dumps({"state":"HOLD", "reason":"TRANSPORT_OR_FORMAT", "stage":getattr(client,"stage","LOCAL_INPUT"), **fixed}, sort_keys=True))
               return 2
 
           if __name__ == "__main__":
@@ -270,9 +266,10 @@ jobs:
                   self.token, self.version, self.session = token, VERSION, None
 
               def request(self, method, ident=None, params=None):
-                  if method not in ("initialize","notifications/initialized","tools/list","tools/call") or (
+                  if method not in ("initialize","notifications/initialized","tools/call") or (
                       method=="tools/call" and params!={"name":"whoami","arguments":{}}):
                       raise Hold("READ_ONLY_SCOPE")
+                  self.stage={"initialize":"INITIALIZE","notifications/initialized":"INITIALIZED","tools/call":"WHOAMI"}[method]
                   msg = {"jsonrpc": "2.0", "method": method}
                   if ident is not None:
                       msg["id"] = ident
@@ -361,33 +358,26 @@ jobs:
                   raise Hold("PROTOCOL_UNSUPPORTED")
               client.version = init["protocolVersion"]
               client.request("notifications/initialized")
-              inventory = client.request("tools/list", 2)
-              tools = inventory.get("tools") if type(inventory) is dict else None
-              if type(tools) is not list or not 1 <= len(tools) <= 150:
-                  raise Hold("TOOLS_UNAVAILABLE")
-              matches = [t for t in tools if type(t) is dict and t.get("name") == "whoami"]
-              if len(matches) != 1 or type(matches[0].get("inputSchema")) is not dict:
-                  raise Hold("WHOAMI_UNAVAILABLE")
-              schema = matches[0]["inputSchema"]
-              if schema.get("type") != "object" or schema.get("required", []) != []:
-                  raise Hold("WHOAMI_SCHEMA_UNQUALIFIED")
-              # Never invoke provider-advertised arbitrary tool names.
-              obs = org_observation(client.request("tools/call", 3, {"name": "whoami", "arguments": {}}), expected)
+              # 'whoami' and its no-input use are published by Blacksmith.
+              # Do not fetch a large unneeded catalog or call any other tool.
+              obs = org_observation(client.request("tools/call", 2, {"name": "whoami", "arguments": {}}), expected)
               return {"state":"IDENTITY_ONLY", **obs, "quota":"UNVERIFIED", "spendLimits":"UNVERIFIED",
                       "authority":False, "dispatch":False}
 
           def main(args):
               fixed = {"authority":False, "dispatch":False}
+              client=None
               try:
                   if len(args) != 1 or args[0] not in ORGS:
                       raise Hold("INVALID_SLOT")
-                  result = exercise(Client(os.environ.pop("BLACKSMITH_TOKEN", None)), ORGS[args[0]])
+                  client=Client(os.environ.pop("BLACKSMITH_TOKEN", None))
+                  result = exercise(client, ORGS[args[0]])
                   print(json.dumps(result, sort_keys=True))
                   return 2  # Identity-only is never a fully qualified telemetry envelope.
               except Hold as e:
-                  print(json.dumps({"state":"HOLD", "reason":e.args[0], **fixed}, sort_keys=True))
+                  print(json.dumps({"state":"HOLD", "reason":e.args[0], "stage":getattr(client,"stage","LOCAL_INPUT"), **fixed}, sort_keys=True))
               except Exception:
-                  print(json.dumps({"state":"HOLD", "reason":"TRANSPORT_OR_FORMAT", **fixed}, sort_keys=True))
+                  print(json.dumps({"state":"HOLD", "reason":"TRANSPORT_OR_FORMAT", "stage":getattr(client,"stage","LOCAL_INPUT"), **fixed}, sort_keys=True))
               return 2
 
           if __name__ == "__main__":
