@@ -1,0 +1,73 @@
+name: Gitee read-only auth qualification
+on:
+  push:
+    branches:
+      - qualification/gitee-auth-readonly-20261230
+
+permissions: {}
+jobs:
+  auth:
+    if: github.repository_id == '1471469300' && github.event.repository.private == false && github.event.created == true && github.event.deleted == false && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read own profile only
+        shell: bash --noprofile --norc -e {0}
+        env:
+          GITEE: ${{ secrets.GITEE }}
+        run: |
+          python3 -I - <<'PY'
+          import http.client
+          import json
+          import os
+          import ssl
+          
+          HOST = 'gitee.com'
+          PATH = '/api/v5/user'
+          MAX = 65536
+          
+          
+          def unique(items):
+              out = dict(items)
+              if len(out) != len(items):
+                  raise ValueError('duplicate key')
+              return out
+          
+          
+          def probe(token, make_connection=http.client.HTTPSConnection):
+              answer = {'authenticated': False, 'admission': 'HOLD', 'quota': 'NOT_READ_ACCOUNT_BILLING'}
+              # Header safety only; no guessed vendor token format validation.
+              if not token or len(token) > 16384 or any(ord(c) < 33 or ord(c) > 126 for c in token):
+                  return answer | {'status': 'SECRET_MISSING_OR_INVALID_HTTP_VALUE'}
+              conn = None
+              try:
+                  conn = make_connection(HOST, 443, timeout=8, context=ssl.create_default_context())
+                  conn.request('GET', PATH, headers={'Authorization': 'Bearer ' + token,
+                                                   'Accept': 'application/json', 'User-Agent': 'AccountProfileRead/1'})
+                  res = conn.getresponse()
+                  if res.status != 200:
+                      status = {401:'AUTH_REJECTED',403:'PERMISSION_OR_POLICY_DENIED',429:'RATE_LIMIT_NO_RETRY'}.get(res.status,'UNEXPECTED_HTTP_NO_RETRY')
+                      return answer | {'status': status, 'http': res.status}
+                  mime = (res.getheader('Content-Type') or '').partition(';')[0].strip().lower()
+                  if mime != 'application/json' and not mime.endswith('+json'):
+                      return answer | {'status': 'INVALID_RESPONSE_TYPE'}
+                  raw = res.read(MAX + 1)
+                  if len(raw) > MAX:
+                      return answer | {'status': 'RESPONSE_LIMIT'}
+                  profile = json.loads(raw, object_pairs_hook=unique)
+                  if type(profile) is not dict or type(profile.get('id')) is not int or profile['id'] <= 0 or type(profile.get('login')) is not str or not profile['login']:
+                      return answer | {'status': 'PROFILE_SCHEMA_HOLD'}
+                  return answer | {'status': 'PROFILE_SCHEMA_MATCH', 'authenticated': True, 'http': 200}
+              except Exception:
+                  # Never output exception details, headers, response body or profile fields.
+                  return answer | {'status': 'REQUEST_OUTCOME_UNKNOWN_NO_RETRY'}
+              finally:
+                  if conn is not None:
+                      try: conn.close()
+                      except Exception: pass
+          
+          
+          if __name__ == '__main__':
+              token = os.environ.pop('GITEE', None)
+              print(json.dumps(probe(token), sort_keys=True, separators=(',', ':')))
+          PY
