@@ -1,0 +1,227 @@
+name: Guard Wolf2 one-off billing qualification
+on:
+  push:
+    branches:
+      - dev/guard-cf-access-audit-20261231-2309
+    paths:
+      - .github/workflows/guard-wolf2-billing-read-once.yml
+permissions: {}
+jobs:
+  audit:
+    if: >-
+      github.repository_id == '1471469300' &&
+      github.repository == '19wolfalone92/Execution-Guard' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/dev/guard-cf-access-audit-20261231-2309' &&
+      github.event_name == 'push' &&
+      github.event.created == false &&
+      github.event.before == '345db10eed6f1862f0a0370da3a282871f599994' &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fixed Wolf2 Cloudflare billing GETs
+        env:
+          CF_TOKEN: ${{ secrets.WOLF2_ACE_WORKER_EDITOR }}
+        shell: bash
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import hashlib, http.client, json, math, os, re, signal, ssl
+          TARGET = "f9a4856e59d72034205af7488ef0cd43807d8637c4cfde24fea920cf9492aac4"
+          LIMIT = 2 * 1024 * 1024
+          HALT = False
+          
+          class Deadline(BaseException):
+              pass
+          
+          def deadline(*_):
+              raise Deadline()
+          
+          def unique(pairs):
+              out = {}
+              for k, v in pairs:
+                  if k in out:
+                      raise ValueError()
+                  out[k] = v
+              return out
+          
+          def get(path, token):
+              global HALT
+              if HALT:
+                  return "HALT", None
+              conn = None
+              try:
+                  conn = http.client.HTTPSConnection("api.cloudflare.com", 443,
+                      timeout=12, context=ssl.create_default_context())
+                  conn.request("GET", "/client/v4" + path, headers={
+                      "Authorization": "Bearer " + token, "Accept": "application/json",
+                      "Accept-Encoding": "identity"})
+                  res = conn.getresponse()
+                  if res.status == 429:
+                      HALT = True
+                      return "RATE_LIMIT", None
+                  if res.status != 200:
+                      return ("DENIED" if res.status in (401, 403) else "HTTP_OTHER"), None
+                  if res.getheader("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                      return "SCHEMA", None
+                  raw = res.read(LIMIT + 1)
+                  if len(raw) > LIMIT:
+                      return "LIMIT", None
+                  obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+                  if not isinstance(obj, dict) or obj.get("success") is not True:
+                      return "SCHEMA", None
+                  return "OK", obj
+              except Exception:
+                  return "NETWORK_OR_SCHEMA", None
+              finally:
+                  if conn:
+                      conn.close()
+          
+          def active(obj):
+              return bool(obj and isinstance(obj.get("result"), dict)
+                          and obj["result"].get("status") == "active")
+          
+          def identity(token):
+              if not token or not re.fullmatch(r"[A-Za-z0-9_.-]{30,128}", token):
+                  return "FORMAT_UNKNOWN", None
+              account_token = token.startswith("cfat_")
+              if not account_token:
+                  if token.startswith("cf") and not token.startswith("cfut_"):
+                      return "FORMAT_UNKNOWN", None
+                  status, obj = get("/user/tokens/verify", token)
+                  if status != "OK" or not active(obj):
+                      return status if status != "OK" else "UNVERIFIED", None
+              matches = set()
+              for page in range(1, 5):
+                  status, obj = get("/accounts?per_page=50&page=" + str(page), token)
+                  if status != "OK" or not isinstance(obj.get("result"), list):
+                      return status if status != "OK" else "SCHEMA", None
+                  rows = obj["result"]
+                  for row in rows:
+                      ident = row.get("id") if isinstance(row, dict) else None
+                      if isinstance(ident, str) and re.fullmatch(r"[0-9a-f]{32}", ident):
+                          if hashlib.sha256(ident.encode("ascii")).hexdigest() == TARGET:
+                              matches.add(ident)
+                  info = obj.get("result_info")
+                  pages = info.get("total_pages") if isinstance(info, dict) else None
+                  if (type(pages) is int and page >= pages) or (pages is None and len(rows) < 50):
+                      break
+              else:
+                  return "INCOMPLETE", None
+              if len(matches) != 1:
+                  return "ACCOUNT_UNKNOWN", None
+              ident = matches.pop()
+              if account_token:
+                  status, obj = get("/accounts/" + ident + "/tokens/verify", token)
+                  if status != "OK" or not active(obj):
+                      return status if status != "OK" else "UNVERIFIED", None
+              return "ACTIVE_WOLF2", ident
+          
+          def subscriptions(ident, token):
+              rows, seen, total = [], set(), None
+              for page in range(1, 11):
+                  status, obj = get("/accounts/" + ident + "/subscriptions?per_page=50&page=" + str(page), token)
+                  if status != "OK" or not isinstance(obj.get("result"), list):
+                      return status if status != "OK" else "SCHEMA", None
+                  info = obj.get("result_info")
+                  if not isinstance(info, dict) or type(info.get("total_count")) is not int:
+                      return "INCOMPLETE", None
+                  if info.get("page") != page or info["total_count"] < 0:
+                      return "INCOMPLETE", None
+                  if total is None:
+                      total = info["total_count"]
+                  if total != info["total_count"] or total > 500:
+                      return "INCOMPLETE", None
+                  for row in obj["result"]:
+                      if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] in seen:
+                          return "SCHEMA", None
+                      seen.add(row["id"])
+                      rows.append(row)
+                  if len(rows) == total:
+                      return "ALLOWED", rows
+                  if len(rows) > total or not obj["result"]:
+                      return "INCOMPLETE", None
+              return "INCOMPLETE", None
+          
+          def plan(rows):
+              states = []
+              for row in rows:
+                  rp = row.get("rate_plan")
+                  if not isinstance(rp, dict) or not isinstance(rp.get("id"), str):
+                      return "UNKNOWN"
+                  ident = rp["id"].lower()
+                  name = str(rp.get("public_name", "")).lower()
+                  if "worker" not in ident and "worker" not in name:
+                      continue
+                  if row.get("state") in ("Cancelled", "Expired", "Failed"):
+                      continue
+                  free = (ident == "workers_free" or name == "workers free")
+                  zero = type(row.get("price")) in (int, float) and row["price"] == 0
+                  if free and zero and rp.get("is_contract") is False and rp.get("externally_managed") is False and row.get("state") in ("Paid", "Provisioned"):
+                      states.append("FREE_EXPLICIT")
+                  else:
+                      states.append("OTHER_OR_PAID")
+              if not states:
+                  return "NOT_LISTED"
+              return "FREE_EXPLICIT" if all(x == "FREE_EXPLICIT" for x in states) else "OTHER_OR_PAID"
+          
+          def usage(ident, token):
+              status, obj = get("/accounts/" + ident + "/billable-usage", token)
+              if status != "OK" or not isinstance(obj.get("result"), list):
+                  return {"access": status if status != "OK" else "SCHEMA"}
+              rows = obj["result"]
+              by_day, worker_rows, costs = {}, 0, []
+              incomplete = False
+              for row in rows:
+                  if not isinstance(row, dict) or row.get("BillingAccountId") != ident:
+                      return {"access": "SCHEMA"}
+                  cost = row.get("BilledCost")
+                  currency = row.get("BillingCurrency")
+                  costs.append(cost if type(cost) in (int, float) and math.isfinite(cost)
+                               and isinstance(currency, str) and currency else None)
+                  if row.get("ServiceFamilyName") != "Workers":
+                      continue
+                  worker_rows += 1
+                  if row.get("ConsumedUnit") != "Requests":
+                      continue
+                  day = row.get("ChargePeriodStart")
+                  qty = row.get("ConsumedQuantity")
+                  if not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*", day) or type(qty) not in (int, float) or not math.isfinite(qty) or qty < 0:
+                      incomplete = True
+                      continue
+                  by_day[day[:10]] = by_day.get(day[:10], 0) + qty
+              cost_state = "UNKNOWN"
+              if any(c is not None and c != 0 for c in costs):
+                  cost_state = "NONZERO_REPORTED"
+              elif costs and all(c is not None for c in costs):
+                  cost_state = "ZERO_REPORTED_ONLY"
+              return {"access":"ALLOWED", "workerRows":worker_rows,
+                  "observedRequestDays":len(by_day),
+                  "observedPeakRequestsPerDay": max(by_day.values()) if by_day and not incomplete else None,
+                  "accountBilledCost":cost_state,
+                  "completeness":"CURRENT_PERIOD_USAGE_ONLY"}
+          
+          def main():
+              signal.signal(signal.SIGALRM, deadline)
+              signal.alarm(120)
+              token = os.environ.pop("CF_TOKEN", "")
+              state, ident = identity(token)
+              out = {"identity":state, "billingRead":"NOT_CHECKED", "plan":"UNKNOWN",
+                     "usage":{"access":"NOT_CHECKED"}}
+              if ident:
+                  status, rows = subscriptions(ident, token)
+                  out["billingRead"] = status
+                  if status == "ALLOWED":
+                      out["plan"] = plan(rows)
+                      out["usage"] = usage(ident, token)
+              del token
+              print(json.dumps(out, separators=(",", ":"), allow_nan=False), flush=True)
+          
+          try:
+              main()
+          except (Exception, Deadline):
+              print("BILLING_AUDIT_HOLD_INTERNAL", flush=True)
+              raise SystemExit(1)
+          PY
