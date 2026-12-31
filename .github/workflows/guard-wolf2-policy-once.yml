@@ -1,0 +1,217 @@
+name: Guard Wolf2 spending policy observation
+on:
+  push:
+    branches:
+      - dev/guard-cf-access-audit-20261231-2309
+    paths:
+      - .github/workflows/guard-wolf2-policy-once.yml
+permissions: {}
+jobs:
+  audit:
+    if: >-
+      github.repository_id == '1471469300' &&
+      github.repository == '19wolfalone92/Execution-Guard' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/dev/guard-cf-access-audit-20261231-2309' &&
+      github.event_name == 'push' &&
+      github.event.created == false &&
+      github.event.before == '7d58b96371825f9c0e411816ce97e8944a675eb1' &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fixed Wolf2 Cloudflare billing GETs
+        env:
+          CF_TOKEN: ${{ secrets.WOLF2_ACE_WORKER_EDITOR }}
+        shell: bash
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import hashlib, http.client, json, math, os, re, signal, ssl
+          TARGET = "f9a4856e59d72034205af7488ef0cd43807d8637c4cfde24fea920cf9492aac4"
+          LIMIT = 2 * 1024 * 1024
+          HALT = False
+          
+          class Deadline(BaseException):
+              pass
+          
+          def deadline(*_):
+              raise Deadline()
+          
+          def unique(pairs):
+              out = {}
+              for k, v in pairs:
+                  if k in out:
+                      raise ValueError()
+                  out[k] = v
+              return out
+          
+          def get(path, token):
+              global HALT
+              if HALT:
+                  return "HALT", None
+              conn = None
+              try:
+                  conn = http.client.HTTPSConnection("api.cloudflare.com", 443,
+                      timeout=12, context=ssl.create_default_context())
+                  conn.request("GET", "/client/v4" + path, headers={
+                      "Authorization": "Bearer " + token, "Accept": "application/json",
+                      "Accept-Encoding": "identity"})
+                  res = conn.getresponse()
+                  if res.status == 429:
+                      HALT = True
+                      return "RATE_LIMIT", None
+                  if res.status != 200:
+                      return ("DENIED" if res.status in (401, 403) else "HTTP_OTHER"), None
+                  if res.getheader("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                      return "SCHEMA", None
+                  raw = res.read(LIMIT + 1)
+                  if len(raw) > LIMIT:
+                      return "LIMIT", None
+                  obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+                  if not isinstance(obj, dict) or obj.get("success") is not True:
+                      return "SCHEMA", None
+                  return "OK", obj
+              except Exception:
+                  return "NETWORK_OR_SCHEMA", None
+              finally:
+                  if conn:
+                      conn.close()
+          
+          def active(obj):
+              return bool(obj and isinstance(obj.get("result"), dict)
+                          and obj["result"].get("status") == "active")
+          
+          def identity(token):
+              if not token or not re.fullmatch(r"[A-Za-z0-9_.-]{30,128}", token):
+                  return "FORMAT_UNKNOWN", None
+              account_token = token.startswith("cfat_")
+              if not account_token:
+                  if token.startswith("cf") and not token.startswith("cfut_"):
+                      return "FORMAT_UNKNOWN", None
+                  status, obj = get("/user/tokens/verify", token)
+                  if status != "OK" or not active(obj):
+                      return status if status != "OK" else "UNVERIFIED", None
+              matches = set()
+              for page in range(1, 5):
+                  status, obj = get("/accounts?per_page=50&page=" + str(page), token)
+                  if status != "OK" or not isinstance(obj.get("result"), list):
+                      return status if status != "OK" else "SCHEMA", None
+                  rows = obj["result"]
+                  for row in rows:
+                      ident = row.get("id") if isinstance(row, dict) else None
+                      if isinstance(ident, str) and re.fullmatch(r"[0-9a-f]{32}", ident):
+                          if hashlib.sha256(ident.encode("ascii")).hexdigest() == TARGET:
+                              matches.add(ident)
+                  info = obj.get("result_info")
+                  pages = info.get("total_pages") if isinstance(info, dict) else None
+                  if (type(pages) is int and page >= pages) or (pages is None and len(rows) < 50):
+                      break
+              else:
+                  return "INCOMPLETE", None
+              if len(matches) != 1:
+                  return "ACCOUNT_UNKNOWN", None
+              ident = matches.pop()
+              if account_token:
+                  status, obj = get("/accounts/" + ident + "/tokens/verify", token)
+                  if status != "OK" or not active(obj):
+                      return status if status != "OK" else "UNVERIFIED", None
+              return "ACTIVE_WOLF2", ident
+          
+          def observe(ident, token):
+              out = {"info": "NOT_CHECKED", "policies": "NOT_CHECKED",
+                     "plans": "UNKNOWN", "products": []}
+              status, obj = get("/accounts/" + ident + "/billable-usage/info", token)
+              out["info"] = status
+              if status != "OK":
+                  return out
+              info = obj.get("result")
+              if not isinstance(info, dict) or type(info.get("covered")) is not bool or not isinstance(info.get("subscriptions"), list):
+                  out["info"] = "SCHEMA"
+                  return out
+              out["covered"] = info["covered"]
+              subs = info["subscriptions"]
+              out["subscriptionCount"] = len(subs)
+              status, obj = get("/accounts/" + ident + "/billing/spend-policies", token)
+              out["policies"] = status
+              if status != "OK":
+                  return out
+              policies = obj.get("result")
+              if not isinstance(policies, list) or len(policies) > 50:
+                  out["policies"] = "SCHEMA_OR_LIMIT"
+                  return out
+              for p in policies:
+                  if not isinstance(p, dict):
+                      out["policies"] = "SCHEMA"
+                      return out
+                  product = p.get("product_id")
+                  if product not in ("workers", "durable_objects"):
+                      continue
+                  state = p.get("current_state")
+                  state = state if isinstance(state, dict) else {}
+                  enf = state.get("enforcement")
+                  enf = enf if isinstance(enf, dict) else {}
+                  threshold = p.get("threshold_cents")
+                  action = p.get("action")
+                  status_name = state.get("status")
+                  delivery = enf.get("delivery_status")
+                  desired = enf.get("desired_state")
+                  dg, ag = enf.get("desired_generation"), enf.get("applied_generation")
+                  out["products"].append({
+                      "product":product, "enabled":p.get("enabled") if type(p.get("enabled")) is bool else None,
+                      "action":action if action in ("notification","usage_block") else "UNKNOWN",
+                      "zeroThreshold":type(threshold) is int and threshold == 0,
+                      "state":status_name if status_name in ("disabled","no_current_period","unavailable","below_limit","limit_reached") else "UNKNOWN",
+                      "delivery":delivery if delivery in ("pending","leased","retry","succeeded") else "UNKNOWN",
+                      "desired":desired if desired in ("active","inactive") else "UNKNOWN",
+                      "generationMatched":type(dg) is int and type(ag) is int and dg == ag})
+              if len(subs) > 5:
+                  out["plans"] = "DETAIL_LIMIT"
+                  return out
+              found = []
+              ids = []
+              for sub in subs:
+                  sid = sub.get("id") if isinstance(sub, dict) else None
+                  if not isinstance(sid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", sid) or sid in ids:
+                      out["plans"] = "SCHEMA"
+                      return out
+                  ids.append(sid)
+              for sid in ids:
+                  status, obj = get("/accounts/" + ident + "/subscriptions/" + sid, token)
+                  if status != "OK":
+                      out["plans"] = status
+                      return out
+                  row = obj.get("result")
+                  if not isinstance(row, dict) or row.get("id") != sid or not isinstance(row.get("rate_plan"), dict):
+                      out["plans"] = "SCHEMA"
+                      return out
+                  rp = row["rate_plan"]
+                  key = str(rp.get("id", "")).lower()
+                  name = str(rp.get("public_name", "")).lower()
+                  product = "durable_objects" if "durable" in key or "durable object" in name else (
+                      "workers" if "worker" in key or "worker" in name else None)
+                  if not product:
+                      continue
+                  free = key in ("workers_free","durable_objects_free") or name in ("workers free","durable objects free")
+                  zero = type(row.get("price")) in (int,float) and row["price"] == 0
+                  explicit = free and zero and rp.get("is_contract") is False and rp.get("externally_managed") is False and row.get("state") in ("Paid","Provisioned")
+                  found.append({"product":product,"plan":"FREE_EXPLICIT" if explicit else "OTHER_OR_PAID"})
+              out["plans"] = found if found else "NOT_LISTED"
+              return out
+          
+          def main():
+              signal.signal(signal.SIGALRM, deadline)
+              signal.alarm(120)
+              token = os.environ.pop("CF_TOKEN", "")
+              state, ident = identity(token)
+              out = {"identity": state, "observation": observe(ident,token) if ident else None}
+              del token
+              print(json.dumps(out, separators=(",", ":"), allow_nan=False), flush=True)
+          
+          try:
+              main()
+          except (Exception, Deadline):
+              print("POLICY_AUDIT_HOLD_INTERNAL", flush=True)
+              raise SystemExit(1)
+          PY
