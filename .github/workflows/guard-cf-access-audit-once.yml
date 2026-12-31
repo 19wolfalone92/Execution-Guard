@@ -1,0 +1,167 @@
+name: Guard isolated Cloudflare access audit
+on:
+  push:
+    branches:
+      - dev/guard-cf-access-audit-20261231-2309
+    paths:
+      - .github/workflows/guard-cf-access-audit-once.yml
+permissions: {}
+jobs:
+  audit:
+    if: >-
+      github.repository_id == '1471469300' &&
+      github.repository == '19wolfalone92/Execution-Guard' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/dev/guard-cf-access-audit-20261231-2309' &&
+      github.event_name == 'push' &&
+      github.event.created == false &&
+      github.event.before == '465810bd2bca8b527a5d29e493e01ca6f5c0e742' &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fixed Cloudflare metadata GETs only
+        env:
+          T1: ${{ secrets.CLOUDFLARE_MANAGEMENT_TOKEN }}
+          T2: ${{ secrets.WOLF2_ACE_WORKER_EDITOR }}
+          T3: ${{ secrets.WOLF3_ALL_THE_ALLOWS }}
+          T4: ${{ secrets.WOLF3_FOR_WORK }}
+        shell: bash
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import hashlib, http.client, json, os, re, signal, ssl
+          KNOWN = {"c7b576deef10d3f7904a759e2fefa2321789b5b8ddf94f4219d70a1e90e756d6":1,"f9a4856e59d72034205af7488ef0cd43807d8637c4cfde24fea920cf9492aac4":2,"7dd46813324c08af3a743c7fca21300bf528256602f2a7b9e683d16acac4db78":3}
+          HALT = False
+          LIMIT = 2 * 1024 * 1024
+          
+          class Deadline(BaseException):
+              pass
+
+          def deadline(*_):
+              raise Deadline()
+          
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise ValueError()
+                  result[key] = value
+              return result
+          
+          def get(path, token):
+              global HALT
+              if HALT:
+                  return "HALT", None
+              conn = None
+              try:
+                  conn = http.client.HTTPSConnection(
+                      "api.cloudflare.com", 443, timeout=12,
+                      context=ssl.create_default_context())
+                  conn.request("GET", "/client/v4" + path, headers={
+                      "Authorization": "Bearer " + token,
+                      "Accept": "application/json", "Accept-Encoding": "identity"})
+                  res = conn.getresponse()
+                  if res.status == 429:
+                      HALT = True
+                      return "RATE_LIMIT", None
+                  if res.status != 200:
+                      return ("DENIED" if res.status in (401, 403) else "HTTP_OTHER"), None
+                  if res.getheader("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                      return "SCHEMA", None
+                  raw = res.read(LIMIT + 1)
+                  if len(raw) > LIMIT:
+                      return "LIMIT", None
+                  obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+                  if not isinstance(obj, dict) or obj.get("success") is not True:
+                      return "SCHEMA", None
+                  return "OK", obj
+              except Exception:
+                  return "NETWORK_OR_SCHEMA", None
+              finally:
+                  if conn:
+                      conn.close()
+          
+          def active(obj):
+              return bool(obj and isinstance(obj.get("result"), dict)
+                          and obj["result"].get("status") == "active")
+          
+          def accounts(token):
+              ids = set()
+              for page in range(1, 5):
+                  status, obj = get("/accounts?per_page=50&page=" + str(page), token)
+                  if status != "OK" or not isinstance(obj.get("result"), list):
+                      return status if status != "OK" else "SCHEMA", []
+                  rows = obj["result"]
+                  for row in rows:
+                      ident = row.get("id") if isinstance(row, dict) else None
+                      if isinstance(ident, str) and re.fullmatch(r"[0-9a-f]{32}", ident):
+                          key = hashlib.sha256(ident.encode("ascii")).hexdigest()
+                          if key in KNOWN:
+                              ids.add(ident)
+                  info = obj.get("result_info")
+                  pages = info.get("total_pages") if isinstance(info, dict) else None
+                  if (type(pages) is int and page >= pages) or (pages is None and len(rows) < 50):
+                      return "OK", sorted(ids)
+              return "INCOMPLETE", []
+          
+          def audit(token):
+              out = {"verify": "UNKNOWN", "accounts": "UNKNOWN", "resources": []}
+              if not token:
+                  out["verify"] = "MISSING"
+                  return out
+              if not re.fullmatch(r"[A-Za-z0-9_.-]{30,128}", token):
+                  out["verify"] = "FORMAT_UNKNOWN"
+                  return out
+              account_token = token.startswith("cfat_")
+              user_token = token.startswith("cfut_")
+              if not account_token and not user_token and token.startswith("cf"):
+                  out["verify"] = "FORMAT_UNKNOWN"
+                  return out
+              if not account_token:
+                  status, obj = get("/user/tokens/verify", token)
+                  out["verify"] = "ACTIVE" if status == "OK" and active(obj) else (
+                      status if status != "OK" else "UNVERIFIED")
+                  if out["verify"] != "ACTIVE":
+                      return out
+              status, ids = accounts(token)
+              out["accounts"] = status
+              if status != "OK":
+                  return out
+              if account_token:
+                  if len(ids) != 1:
+                      out["verify"] = "ACCOUNT_UNKNOWN"
+                      return out
+                  status, obj = get("/accounts/" + ids[0] + "/tokens/verify", token)
+                  out["verify"] = "ACTIVE" if status == "OK" and active(obj) else (
+                      status if status != "OK" else "UNVERIFIED")
+                  if out["verify"] != "ACTIVE":
+                      return out
+              for ident in ids:
+                  label = KNOWN[hashlib.sha256(ident.encode("ascii")).hexdigest()]
+                  item = {"account": label}
+                  for label2, suffix in (("workers", "/workers/scripts"), ("d1", "/d1/database")):
+                      status, obj = get("/accounts/" + ident + suffix, token)
+                      item[label2] = "READ_OK" if status == "OK" and isinstance(
+                          obj.get("result"), list) else (status if status != "OK" else "SCHEMA")
+                  out["resources"].append(item)
+              return out
+          
+          def main():
+              signal.signal(signal.SIGALRM, deadline)
+              signal.alarm(135)
+              for name in ("T1", "T2", "T3", "T4"):
+                  token = os.environ.pop(name, "")
+                  result = audit(token)
+                  del token
+                  print(json.dumps({"slot": name, "result": result}, separators=(",", ":")), flush=True)
+                  if HALT:
+                      break
+          
+          try:
+              main()
+          except (Exception, Deadline):
+              print("AUDIT_HOLD_INTERNAL", flush=True)
+              raise SystemExit(1)
+          PY
