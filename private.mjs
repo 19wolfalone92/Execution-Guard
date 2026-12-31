@@ -1,4 +1,5 @@
 import { githubReadFetcher } from "./github-read.mjs";
+import { globalStopStatusEnabledDev, readGlobalStopStatusDev } from "./stop-status-reader-dev.mjs";
 import { isOwner, READ, WRITE, authHost, PREVIEW_HOST, previewStorageReady } from "./security.mjs";
 import { taskSubmit, taskStatus, taskCancel } from "./tasks.mjs";
 import {
@@ -41,6 +42,7 @@ const tools = [
   def("task_status","Read persisted task state and verification evidence.",{project,task_id:taskId},["project","task_id"]),
   def("task_cancel","Cancel a queued diagnostic task; running and terminal tasks are not changed.",{project,task_id:taskId},["project","task_id"],true,true),
   def("whoami","Verify authenticated owner identity and granted checkpoint scopes.",{},[]),
+  def("global_stop_status","Read a signed, point-in-time GLOBAL STOP observation. Never grants execution authority.",{},[]),
   def("checkpoint_get","Read a legacy project checkpoint and its revision.",{project},["project"]),
   def("checkpoint_put","Create or replace a legacy checkpoint using an expected revision. Never store passwords, credentials or private keys.",{project,expected_revision:{type:"integer",minimum:0,maximum:2147483646},value:{type:"string",maxLength:8192}},["project","expected_revision","value"],true),
   def("project_create","Create isolated structured project memory. Records are data only; secrets, tokens, credentials and private keys are rejected.",{project,record:recordSchema},["project","record"],true),
@@ -148,12 +150,16 @@ export async function privateFetch(request,env,ctx) {
       return reply({environment:"preview",executed:result.executed});
     }catch{return rpcError(-32603,"Qualification tick failed");}
   }
-  if(m.method==="tools/list")return reply({tools});
+  if(m.method==="tools/list")return reply({tools:tools.filter(t=>t.name!=="global_stop_status"||globalStopStatusEnabledDev(env)&&request.url===authHost(env)+"/mcp-private")});
   if(m.method!=="tools/call")return rpcError(-32601,"Method not found");
   const name=m.params?.name,args=m.params?.arguments===undefined?{}:m.params.arguments,owner=ctx.props.userId;
   const definition=tools.find(t=>t.name===name);
   if(definition&&(!writeNames.has(name)||ctx.auth.scope.includes(WRITE))&&!matchesSchema(args,definition.inputSchema))return rpcError(-32602,"Invalid arguments");
   if(name==="whoami"){if(!validArgs(args,[]))return rpcError(-32602,"Invalid arguments");return result({authenticated:true,owner_verified:true,scopes:ctx.auth.scope});}
+  if(name==="global_stop_status"){
+    if(!globalStopStatusEnabledDev(env)||request.url!==authHost(env)+"/mcp-private")return rpcError(-32602,"Unknown tool");
+    const r=await readGlobalStopStatusDev(env,owner);return result(r,r.state==="HOLD");
+  }
   if(["task_submit","task_status","task_cancel"].includes(name)){
     if(name!=="task_status"&&!ctx.auth.scope.includes(WRITE))return reply({isError:true,content:[{type:"text",text:"Write scope required"}],_meta:writeChallenge("Task write scope required",env)});
     try{const fn={task_submit:taskSubmit,task_status:taskStatus,task_cancel:taskCancel}[name];const r=await fn(env.DB,owner,args);return result(r,!!r.error);}catch{return result({error:"storage_error"},true);}
